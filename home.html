@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>YoWorld — Neighborhood Social Game</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="rooms.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand" aria-label="YoWorld home">
+          <div class="brand-mark">Y</div>
+          <div>
+            <div class="brand-name">YoWorld</div>
+            <div class="brand-tagline">make it your world</div>
+          </div>
+        </div>
+
+        <div class="top-actions">
+          <button class="currency coin" type="button" aria-label="Coins">
+            <span class="coin-icon">$</span><strong id="coinCount">1,240</strong><span class="add">+</span>
+          </button>
+          <button class="currency gem" type="button" aria-label="Coins">
+            <span class="gem-icon"></span><strong>36</strong><span class="add">+</span>
+          </button>
+          <button class="icon-btn" id="soundToggle" type="button" title="Toggle sound" aria-label="Toggle sound">
+            <svg viewBox="0 0 24 24"><path d="M11 5 6.5 9H3v6h3.5l4.5 4V5Zm4.5 2.5a7 7 0 0 1 0 9m2.8-12a11 11 0 0 1 0 15" /></svg>
+          </button>
+          <button class="profile" type="button" id="profileButton" aria-label="Open profile">
+            <span class="profile-face">J</span>
+            <span class="level">12</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="game-layout">
+        <aside class="left-panel">
+          <nav class="main-nav" aria-label="Main navigation">
+            <button class="nav-item active" data-panel="world" type="button">
+              <span class="nav-icon home-icon"></span><span>My Home</span>
+            </button>
+            <button class="nav-item" data-panel="shop" type="button">
+              <span class="nav-icon shop-icon"></span><span>Shop</span><b class="notice">3</b>
+            </button>
+            <button class="nav-item" data-panel="friends" type="button">
+              <span class="nav-icon people-icon"></span><span>Friends</span>
+            </button>
+            <button class="nav-item" data-panel="wardrobe" type="button">
+              <span class="nav-icon shirt-icon"></span><span>Wardrobe</span>
+            </button>
+          </nav>
+
+          <section class="quest-card">
+            <div class="quest-heading">
+              <span>Daily quest</span>
+              <button type="button" aria-label="Close quest">×</button>
+            </div>
+            <p>Visit all 5 room themes</p>
+            <div class="progress-row">
+              <div class="progress"><span id="questProgress" style="width: 0%"></span></div>
+              <strong id="questText">0/5</strong>
+            </div>
+            <div class="quest-reward"><span class="coin-icon mini">$</span><strong>150</strong></div>
+          </section>
+        </aside>
+
+        <section class="world-stage" id="worldStage">
+          <div class="scene-toolbar">
+            <button type="button" id="editButton" class="edit-button">
+              <svg viewBox="0 0 24 24"><path d="M4 20h4l11-11-4-4L4 16v4Zm9-13 4 4" /></svg>
+              Edit Room
+            </button>
+            <button type="button" class="camera-button" id="cameraButton" title="Photo mode" aria-label="Photo mode">
+              <svg viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3v12H4V7Zm8 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" /></svg>
+            </button>
+            <div class="theme-bar" role="group" aria-label="Places">
+              <a class="theme-btn" href="index.html" style="text-decoration:none">🌆 Town</a>
+            </div>
+            <div class="theme-bar" role="group" aria-label="Room themes">
+              <button type="button" class="theme-btn active" data-theme="galaxy">✦ Galaxy</button>
+              <button type="button" class="theme-btn" data-theme="cozy">📚 Cozy</button>
+              <button type="button" class="theme-btn" data-theme="gamer">🎮 Gamer</button>
+              <button type="button" class="theme-btn" data-theme="christmas">🎄 Christmas</button>
+              <button type="button" class="theme-btn" data-theme="sunset">🌅 Sunset</button>
+            </div>
+            <div class="theme-bar" role="group" aria-label="Rooms">
+              <button type="button" class="room-btn active" data-room="living">🛋️ Living</button>
+              <button type="button" class="room-btn" data-room="bedroom">🛏️ Bedroom</button>
+              <button type="button" class="room-btn" data-room="yard">🌳 Yard</button>
+              <button type="button" class="theme-btn" id="bonusButton">🎁 Bonus</button>
+            </div>
+          </div>
+
+          <div class="room theme-galaxy" id="room">
+            <div class="lighting-glow"></div>
+            <div class="atmosphere"></div>
+            <div class="string-lights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="wall">
+              <div class="window">
+                <div class="sky"><span class="sun"></span><span class="moon"></span><span class="cloud c1"></span><span class="cloud c2"></span><span class="star s1"></span><span class="star s2"></span><span class="star s3"></span></div>
+                <div class="window-frame h"></div><div class="window-frame v"></div>
+              </div>
+              <div class="shelf">
+                <span class="plant-pot"><i></i><i></i><i></i></span>
+                <span class="books"><i></i><i></i><i></i></span>
+                <span class="frame-mini"></span>
+              </div>
+              <div class="wall-art"><span></span></div>
+            </div>
+            <div class="floor">
+              <div class="rug"></div>
+              <div class="sofa furniture" data-name="Comfy Sofa" data-cost="180">
+                <div class="sofa-back"></div><div class="sofa-seat"></div>
+                <div class="pillow p1"></div><div class="pillow p2"></div>
+              </div>
+              <div class="coffee-table furniture" data-name="Coffee Table" data-cost="90">
+                <div class="table-top"></div><div class="table-leg l1"></div><div class="table-leg l2"></div>
+                <div class="table-book"></div>
+              </div>
+              <div class="plant furniture" data-name="Indoor Plant" data-cost="120">
+                <div class="leaves"><i></i><i></i><i></i><i></i><i></i></div><div class="pot"></div>
+              </div>
+              <div class="lamp furniture" data-name="Floor Lamp" data-cost="75">
+                <div class="lamp-shade"></div><div class="lamp-post"></div><div class="lamp-base"></div>
+              </div>
+              <div class="bookshelf furniture theme-item t-cozy t-galaxy" data-name="Bookshelf" data-cost="240">
+                <div class="shelf-row r1"><i></i><i></i><i></i><i></i></div>
+                <div class="shelf-row r2"><i></i><i></i><i></i></div>
+                <div class="shelf-row r3"><i></i><i></i><i></i><i></i></div>
+              </div>
+              <div class="reading-chair furniture theme-item t-cozy t-galaxy" data-name="Reading Chair" data-cost="210">
+                <div class="chair-back"></div><div class="chair-seat"></div><div class="chair-blanket"></div>
+              </div>
+              <div class="gaming-desk furniture theme-item t-gamer" data-name="Gaming Desk" data-cost="320">
+                <div class="monitor"><span></span></div><div class="desk-top"></div><div class="desk-leg"></div><div class="keyboard"></div>
+              </div>
+              <div class="telescope furniture theme-item t-galaxy" data-name="Telescope" data-cost="260">
+                <div class="scope"></div><div class="tripod"></div>
+              </div>
+              <div class="beanbag furniture theme-item t-gamer" data-name="Bean Bag" data-cost="110">
+                <div class="bag b1"></div><div class="bag b2"></div>
+              </div>
+              <div class="christmas-tree furniture theme-item t-christmas" data-name="Christmas Tree" data-cost="280">
+                <div class="tree-star">★</div><div class="tree-layer l1"></div><div class="tree-layer l2"></div><div class="tree-layer l3"></div><div class="tree-trunk"></div><div class="gift g1"></div><div class="gift g2"></div>
+              </div>
+              <div class="yard-tree furniture yard-item" data-name="Apple Tree" data-cost="220">
+                <div class="tree-canopy"></div><div class="tree-trunk-yard"></div>
+              </div>
+              <div class="picnic furniture yard-item" data-name="Picnic Table" data-cost="170">
+                <div class="picnic-top"></div><div class="picnic-bench b-a"></div><div class="picnic-bench b-b"></div>
+              </div>
+              <div class="flowers furniture yard-item" data-name="Flower Patch" data-cost="60">
+                <span>🌷</span><span>🌻</span><span>🌷</span><span>🌼</span>
+              </div>
+              <div class="bed furniture bedroom-item" data-name="Cozy Bed" data-cost="300">
+                <div class="bed-head"></div><div class="bed-blanket"></div><div class="bed-pillow"></div>
+              </div>
+              <div class="nightstand furniture bedroom-item" data-name="Nightstand" data-cost="90">
+                <div class="stand-top"></div><div class="stand-body"></div><div class="stand-lamp"></div>
+              </div>
+              <div class="dresser furniture bedroom-item" data-name="Dresser" data-cost="190">
+                <div class="dresser-top"></div><div class="dresser-drawer d1"></div><div class="dresser-drawer d2"></div>
+              </div>
+              <div class="fireplace furniture theme-item t-christmas" data-name="Fireplace" data-cost="340">
+                <div class="mantel"></div><div class="firebox"><span class="flame"></span></div><div class="stocking s-a"></div><div class="stocking s-b"></div><div class="stocking s-c"></div>
+              </div>
+
+              <div class="avatar" id="avatar" style="--x: 56%; --y: 66%">
+                <div class="shadow"></div>
+                <div class="body">
+                  <div class="neck"></div>
+                  <div class="shirt"></div>
+                  <div class="arm arm-left"></div><div class="arm arm-right"></div>
+                  <div class="leg leg-left"></div><div class="leg leg-right"></div>
+                  <div class="head">
+                    <div class="hair"></div>
+                    <div class="ear left"></div><div class="ear right"></div>
+                    <div class="eye left"></div><div class="eye right"></div>
+                    <div class="smile"></div>
+                  </div>
+                </div>
+                <div class="name-tag">Jake · You</div>
+              </div>
+
+              <button class="coin-star" id="coinStar" type="button" aria-label="Collect a star coin">★</button>
+              <div class="pet" id="pet" role="button" aria-label="Pet Ash" title="Ash">
+                <div class="pet-tail"></div><div class="pet-body"></div>
+                <div class="pet-head"><div class="pet-ear"></div><div class="pet-eye"></div><div class="pet-nose"></div></div>
+                <span class="pet-tag">Ash</span>
+              </div>
+              <button class="npc leo" id="npcLeo" type="button" aria-label="Talk to Leo">
+                <div class="npc-shadow"></div>
+                <div class="npc-body">
+                  <div class="npc-head"><div class="npc-hair leo-hair"></div><div class="npc-eye left"></div><div class="npc-eye right"></div><div class="npc-smile"></div></div>
+                  <div class="npc-dress leo-shirt"></div><div class="npc-arm left"></div><div class="npc-arm right"></div>
+                </div>
+                <span>Leo</span>
+              </button>
+              <button class="npc" id="npc" type="button" aria-label="Talk to Mia">
+                <div class="npc-shadow"></div>
+                <div class="npc-body">
+                  <div class="npc-head"><div class="npc-hair"></div><div class="npc-eye left"></div><div class="npc-eye right"></div><div class="npc-smile"></div></div>
+                  <div class="npc-dress"></div><div class="npc-arm left"></div><div class="npc-arm right"></div>
+                </div>
+                <span>Mia</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="chat-bubble" id="chatBubble">Welcome home, Jake! ✨</div>
+        </section>
+
+        <aside class="right-panel">
+          <div class="panel-tabs">
+            <button class="active" type="button" data-right-tab="chat">Chat</button>
+            <button type="button" data-right-tab="activity">Activity</button>
+          </div>
+          <div class="chat-feed" id="chatFeed">
+            <div class="chat-message">
+              <div class="chat-avatar mia">M</div>
+              <div><strong>Mia</strong><p>Love this room! 💛</p></div>
+            </div>
+            <div class="chat-message">
+              <div class="chat-avatar leo">L</div>
+              <div><strong>Leo</strong><p>Come visit my place!</p></div>
+            </div>
+          </div>
+          <div class="activity-feed" id="activityFeed" hidden>
+            <div class="activity-item"><span>🎉</span><p><strong>Mia</strong> reached level 8</p></div>
+            <div class="activity-item"><span>🏠</span><p><strong>Leo</strong> added a new sofa</p></div>
+          </div>
+          <form class="chat-box" id="chatForm">
+            <input id="chatInput" type="text" placeholder="Say something..." maxlength="80" autocomplete="off" />
+            <button type="submit" aria-label="Send message">
+              <svg viewBox="0 0 24 24"><path d="m3 4 18 8-18 8 3-8-3-8Zm3 8h15" /></svg>
+            </button>
+          </form>
+        </aside>
+      </main>
+
+      <div class="toast" id="toast" role="status"></div>
+
+      <section class="shop-drawer" id="shopDrawer" aria-label="Shop" aria-hidden="true">
+        <div class="drawer-header">
+          <div><span class="eyebrow">Furniture</span><h2>Home Store</h2></div>
+          <button type="button" id="closeShop" aria-label="Close shop">×</button>
+        </div>
+        <div class="shop-grid">
+          <button class="shop-item" type="button" data-item="Potted Palm" data-cost="120" data-color="green">
+            <span class="item-preview palm"><i></i><i></i><b></b></span>
+            <span class="item-name">Potted Palm</span><span class="item-price"><b>$</b> 120</span>
+          </button>
+          <button class="shop-item" type="button" data-item="Cozy Chair" data-cost="230" data-color="coral">
+            <span class="item-preview chair"><i></i><b></b></span>
+            <span class="item-name">Cozy Chair</span><span class="item-price"><b>$</b> 230</span>
+          </button>
+          <button class="shop-item" type="button" data-item="Happy Lamp" data-cost="95" data-color="gold">
+            <span class="item-preview lamp-shop"><i></i><b></b></span>
+            <span class="item-name">Happy Lamp</span><span class="item-price"><b>$</b> 95</span>
+          </button>
+          <button class="shop-item" type="button" data-item="Beach Poster" data-cost="160" data-color="blue">
+            <span class="item-preview poster"><i></i></span>
+            <span class="item-name">Beach Poster</span><span class="item-price"><b>$</b> 160</span>
+          </button>
+          <button class="shop-item" type="button" data-item="Telescope" data-cost="260" data-theme-link="galaxy">
+            <span class="item-preview poster"><i></i></span>
+            <span class="item-name">Telescope → Galaxy</span><span class="item-price"><b>$</b> 260</span>
+          </button>
+          <button class="shop-item" type="button" data-item="Bookshelf" data-cost="240" data-theme-link="cozy">
+            <span class="item-preview chair"><i></i><b></b></span>
+            <span class="item-name">Bookshelf → Cozy</span><span class="item-price"><b>$</b> 240</span>
+          </button>
+          <button class="shop-item" type="button" data-item="Gaming Desk" data-cost="320" data-theme-link="gamer">
+            <span class="item-preview lamp-shop"><i></i><b></b></span>
+            <span class="item-name">Gaming Desk → Gamer</span><span class="item-price"><b>$</b> 320</span>
+          </button>
+          <button class="shop-item" type="button" data-item="Christmas Tree" data-cost="280" data-theme-link="christmas">
+            <span class="item-preview palm"><i></i><i></i><b></b></span>
+            <span class="item-name">Christmas Tree → Christmas</span><span class="item-price"><b>$</b> 280</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="shop-drawer" id="friendsDrawer" aria-label="Friends" aria-hidden="true">
+        <div class="drawer-header">
+          <div><span class="eyebrow">Online now</span><h2>Friends</h2></div>
+          <button type="button" id="closeFriends" aria-label="Close friends">×</button>
+        </div>
+        <div class="friend-list">
+          <button class="friend-row" type="button" data-friend="Mia"><span class="chat-avatar mia">M</span><span><strong>Mia</strong><small>Love this room! 💛</small></span><b>Say hi</b></button>
+          <button class="friend-row" type="button" data-friend="Leo"><span class="chat-avatar leo">L</span><span><strong>Leo</strong><small>Come visit my place!</small></span><b>Say hi</b></button>
+          <button class="friend-row" type="button" data-friend="Ash"><span class="chat-avatar" style="background:#3a3230">A</span><span><strong>Ash</strong><small>Guarding the rug 🐾</small></span><b>Pet</b></button>
+        </div>
+      </section>
+
+      <div class="backdrop" id="backdrop"></div>
+    </div>
+    <script src="script.js"></script>
+  </body>
+</html>

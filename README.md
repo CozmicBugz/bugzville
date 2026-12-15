@@ -10,6 +10,8 @@ v0.3: a second room — the Bedroom (Living / Bedroom toggle, with bed, nightsta
 
 v0.4: a third room — the Yard (grass, fence-sky wall, apple tree, picnic table, flower patch) — an XP / level system (pet Ash, collect stars, chat, switch rooms, and buy furniture to level up from 12; click your profile to see your XP), a once-a-day 🎁 Bonus button (25–100 coins), and living chat: Mia and Leo reply to your messages.
 
+v0.5 (merge): Copilot's YoVille town game (`game.js`, 10 places — Downtown, Houses, My Home, Garage, Market, Bank, Park, Beach, Café, Club — walking, cars, shops, quests, saving) and the YoWorld room game now ship as ONE app. The town is the front door (`index.html`); the dock's **My Rooms** button opens the room game (`home.html` — 5 themes, Living/Bedroom/Yard, Mia, Leo, Ash), and its **🌆 Town** button brings you back. Both were verified running side by side in the Electron app with zero console errors. Merge fix: `game.js`, `home.html`, and `rooms.css` are now in the Electron build file list — without them the packaged app would have shipped broken.
+
 ## Run as an Electron app (desktop)
 
 ```sh
