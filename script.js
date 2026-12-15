@@ -121,7 +121,12 @@ $$(".nav-item").forEach((item) => {
     $$(".nav-item").forEach((nav) => nav.classList.remove("active"));
     item.classList.add("active");
     if (item.dataset.panel === "shop") openShop();
-    else if (item.dataset.panel === "wardrobe") showToast("Wardrobe preview coming soon");
+    else if (item.dataset.panel === "wardrobe") {
+      avatar.classList.remove(`outfit-${outfit}`);
+      outfit = (outfit + 1) % OUTFITS.length;
+      if (outfit) avatar.classList.add(`outfit-${outfit}`);
+      showToast(`Outfit: ${OUTFITS[outfit]}`);
+    }
     else if (item.dataset.panel === "friends") showToast("Your friends are online!");
   });
 });
@@ -163,8 +168,60 @@ $$(".shop-item").forEach((item) => {
     $("#questProgress").style.width = `${questCount * 20}%`;
     showToast(`${item.dataset.item} added to your room`);
     closeShop();
+    if (item.dataset.themeLink) setTheme(item.dataset.themeLink);
   });
 });
+
+const THEMES = {
+  galaxy: "Galaxy Loft",
+  cozy: "Cozy Reading Room",
+  gamer: "Gamer Hangout",
+  christmas: "Christmas Cozy Room",
+  sunset: "Sunset Beach Room",
+};
+function setTheme(name, announce = true) {
+  if (!THEMES[name]) name = "galaxy";
+  room.classList.remove("theme-galaxy", "theme-cozy", "theme-gamer", "theme-christmas", "theme-sunset");
+  room.classList.add(`theme-${name}`);
+  $$(".theme-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.theme === name));
+  try { localStorage.setItem("yoworld-theme", name); } catch {}
+  if (announce) showToast(`${THEMES[name]} — room saved`);
+}
+$$(".theme-btn").forEach((btn) => btn.addEventListener("click", () => setTheme(btn.dataset.theme)));
+let savedTheme = "galaxy";
+try { savedTheme = localStorage.getItem("yoworld-theme") || "galaxy"; } catch {}
+setTheme(savedTheme, false);
+
+$("#npcLeo").addEventListener("click", (event) => {
+  event.stopPropagation();
+  const lines = ["Yo! Check out the new themes up top.", "I call dibs on the gaming desk.", "Ash has been guarding that rug all day."];
+  chatBubble.textContent = lines[Math.floor(Math.random() * lines.length)];
+  chatBubble.classList.add("show");
+  clearTimeout(chatBubble.timer);
+  chatBubble.timer = setTimeout(() => chatBubble.classList.remove("show"), 2600);
+});
+
+$("#pet").addEventListener("click", (event) => {
+  event.stopPropagation();
+  chatBubble.textContent = "Ash: Woof! 🐾";
+  chatBubble.classList.add("show");
+  clearTimeout(chatBubble.timer);
+  chatBubble.timer = setTimeout(() => chatBubble.classList.remove("show"), 2000);
+  showToast("You pet Ash. He is a good boy.");
+});
+
+$("#coinStar").addEventListener("click", (event) => {
+  event.stopPropagation();
+  coins += 25;
+  coinCount.textContent = formatCoins(coins);
+  showToast("+25 coins — star collected!");
+  const star = event.currentTarget;
+  star.style.left = `${18 + Math.random() * 62}%`;
+  star.style.top = `${44 + Math.random() * 22}%`;
+});
+
+let outfit = 0;
+const OUTFITS = ["Everyday", "Sunny Yellow", "Galaxy Purple", "Forest Green"];
 
 $("#cameraButton").addEventListener("click", () => {
   room.classList.toggle("photo-mode");

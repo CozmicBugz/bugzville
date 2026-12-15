@@ -162,3 +162,115 @@ button { cursor: pointer; }
 @media (max-width: 1100px) {
   .game-layout{grid-template-columns:150px minmax(530px,1fr) 230px}.left-panel{padding-left:8px;padding-right:8px}.shop-drawer{width:380px}.quest-card{left:8px;right:8px}
 }
+
+/* ===== Ryze themes (2026-12-15) ===== */
+.theme-bar{display:flex;gap:6px;margin-left:4px}
+.theme-btn{height:38px;border:0;border-radius:20px;background:rgba(255,255,255,.82);color:#5d6478;box-shadow:0 4px 12px rgba(48,66,74,.12);font-size:12px;font-weight:800;padding:0 12px}
+.theme-btn.active{background:#7757c9;color:#fff}
+.theme-item{display:none}
+.room.theme-galaxy .theme-item.t-galaxy,.room.theme-cozy .theme-item.t-cozy,.room.theme-gamer .theme-item.t-gamer,.room.theme-christmas .theme-item.t-christmas{display:block}
+.string-lights{display:none;position:absolute;z-index:6;left:8%;right:8%;top:6%;height:26px;border-top:3px solid rgba(40,30,60,.35);border-radius:50%}
+.string-lights i{position:absolute;top:2px;width:11px;height:11px;border-radius:50%;background:#ffe9a3;box-shadow:0 0 12px #ffd76a}
+.string-lights i:nth-child(1){left:6%}.string-lights i:nth-child(2){left:18%;top:8px}.string-lights i:nth-child(3){left:31%;top:11px}.string-lights i:nth-child(4){left:44%;top:12px}.string-lights i:nth-child(5){left:57%;top:11px}.string-lights i:nth-child(6){left:70%;top:8px}.string-lights i:nth-child(7){left:83%;top:4px}.string-lights i:nth-child(8){left:94%}
+.room.theme-galaxy .string-lights,.room.theme-cozy .string-lights,.room.theme-christmas .string-lights{display:block}
+.moon,.star{display:none}
+.garland{display:none}
+
+/* Galaxy Loft (default) */
+.room.theme-galaxy{background:linear-gradient(180deg,#171738 0 8%,#2a2350 8% 100%)}
+.room.theme-galaxy .wall{background:linear-gradient(135deg,#4b3f78,#372e63 75%,#2c2452);border-bottom-color:#1d183c}
+.room.theme-galaxy .sky{background:linear-gradient(#101736,#2c3a6e)}
+.room.theme-galaxy .sun{display:none}
+.room.theme-galaxy .moon{display:block;position:absolute;width:38px;height:38px;left:52%;top:16%;border-radius:50%;box-shadow:10px 4px 0 #ffeeb0}
+.room.theme-galaxy .cloud{opacity:.25}
+.room.theme-galaxy .star{display:block;position:absolute;width:5px;height:5px;border-radius:50%;background:#fff;box-shadow:0 0 8px #fff}
+.room.theme-galaxy .star.s1{left:18%;top:22%}.room.theme-galaxy .star.s2{left:76%;top:38%}.room.theme-galaxy .star.s3{left:34%;top:58%}
+.room.theme-galaxy .rug{background:radial-gradient(circle at 30% 35%,#ffeeb0 0 4%,transparent 5%),radial-gradient(circle at 72% 62%,#ffeeb0 0 3%,transparent 4%),linear-gradient(135deg,#2e2a72,#4b3f8f 55%,#2e2a72);border-radius:50%}
+.room.theme-galaxy .sofa-back,.room.theme-galaxy .sofa-seat{background:#3d3675;border-color:#2c2757}
+.room.theme-galaxy .floor{background:linear-gradient(135deg,#6b4a3a,#7d5a43 55%,#5d3d2f)}
+
+/* Cozy Reading */
+.room.theme-cozy .wall{background:linear-gradient(135deg,#f8ecd4,#ecd3b4 75%,#dfc09c)}
+.room.theme-cozy .sofa-back,.room.theme-cozy .sofa-seat{background:#5f8a68;border-color:#4c7355}
+.room.theme-cozy .rug{background:linear-gradient(135deg,#a8c3a0 0 25%,#c4d8bc 26% 50%,#a8c3a0 51% 75%,#c4d8bc 76%)}
+
+/* Gamer Hangout */
+.room.theme-gamer{background:linear-gradient(180deg,#10142e 0 8%,#1d2148 8% 100%)}
+.room.theme-gamer .wall{background:linear-gradient(135deg,#3a3566,#2c2952 75%,#232046);border-bottom-color:#171433}
+.room.theme-gamer .rug{background:repeating-linear-gradient(90deg,transparent 0 34px,rgba(64,224,255,.35) 35px 37px),repeating-linear-gradient(0deg,transparent 0 28px,rgba(177,92,255,.30) 29px 31px),linear-gradient(135deg,#1d1b4d,#2c2768)}
+.room.theme-gamer .sofa-back,.room.theme-gamer .sofa-seat{background:#2f3f9e;border-color:#232f7a}
+.room.theme-gamer .sky{background:linear-gradient(#79c5df,#bde0de)}
+
+/* Christmas Cozy */
+.room.theme-christmas .wall{background:linear-gradient(135deg,#f9eedd,#eed6ba 75%,#e2c19e)}
+.room.theme-christmas .sky{background:linear-gradient(#9fc8e8,#e8f4fb)}
+.room.theme-christmas .sun{display:none}
+.room.theme-christmas .cloud{background:rgba(255,255,255,.95)}
+.room.theme-christmas .sofa-back,.room.theme-christmas .sofa-seat{background:#b84a4a;border-color:#9c3a3a}
+.room.theme-christmas .p1{background:#3f7d4e}.room.theme-christmas .p2{background:#f2f0e6}
+
+/* Theme furniture */
+.bookshelf{left:6%;bottom:32%;width:108px;height:168px;background:#7a5236;border:6px solid #5f3d27;border-radius:6px;padding:8px}
+.shelf-row{display:flex;gap:4px;align-items:flex-end;height:46px;border-bottom:5px solid #5f3d27;padding:0 4px 3px}
+.shelf-row i{display:block;width:13px;height:34px;background:#c95d63}.shelf-row i:nth-child(2){height:28px;background:#5f8a68}.shelf-row i:nth-child(3){height:37px;background:#e0a83e}.shelf-row i:nth-child(4){height:30px;background:#5b7fb8}
+.reading-chair{right:19%;bottom:16%;width:92px;height:96px}
+.chair-back{position:absolute;left:8px;top:0;width:76px;height:62px;border-radius:18px 18px 8px 8px;background:#8a5a78;border:5px solid #744a65}
+.chair-seat{position:absolute;left:0;bottom:0;width:92px;height:44px;border-radius:8px 8px 14px 14px;background:#9c6a8a;border:5px solid #744a65}
+.chair-blanket{position:absolute;right:10px;top:16px;width:28px;height:52px;border-radius:5px;background:repeating-linear-gradient(0deg,#f2d38a 0 8px,#e8bd62 9px 16px);transform:rotate(7deg)}
+.gaming-desk{right:4%;bottom:38%;width:168px;height:104px}
+.monitor{position:absolute;left:28px;top:0;width:104px;height:62px;border-radius:7px;background:#14142a;border:5px solid #26264a}
+.monitor span{display:block;margin:7px;height:42px;border-radius:4px;background:radial-gradient(circle at 50% 45%,#bfe9ff,#5b5bd6 58%,#25206b)}
+.desk-top{position:absolute;left:0;top:66px;width:168px;height:12px;border-radius:4px;background:#3a3049}
+.desk-leg{position:absolute;right:14px;top:76px;width:10px;height:28px;background:#2c2438}
+.keyboard{position:absolute;left:52px;top:56px;width:62px;height:13px;border-radius:3px;background:#7757c9;box-shadow:0 0 12px rgba(140,100,255,.8)}
+.room.theme-galaxy .telescope{left:31%}
+.telescope{left:34%;bottom:44%;width:90px;height:96px}
+.scope{position:absolute;left:16px;top:4px;width:72px;height:20px;border-radius:10px;background:#3c366e;border:4px solid #d6a94e;transform:rotate(-24deg)}
+.tripod{position:absolute;left:42px;top:34px;width:6px;height:58px;background:#5a4632;transform:rotate(8deg)}
+.tripod:before,.tripod:after{content:"";position:absolute;top:8px;width:6px;height:54px;background:#5a4632}
+.tripod:before{left:-16px;transform:rotate(22deg)}.tripod:after{right:-16px;transform:rotate(-22deg)}
+.beanbag{left:12%;bottom:14%;width:120px;height:62px}
+.bag{position:absolute;border-radius:50% 50% 46% 46%}
+.bag.b1{left:0;bottom:0;width:66px;height:50px;background:#7757c9}
+.bag.b2{right:0;bottom:0;width:60px;height:44px;background:#3f8fbf}
+.christmas-tree{right:16%;bottom:36%;width:118px;height:172px}
+.tree-star{position:absolute;z-index:3;left:50%;top:-8px;transform:translateX(-50%);color:#ffd94e;font-size:26px;text-shadow:0 0 10px #ffbf2e}
+.tree-layer{position:absolute;left:50%;transform:translateX(-50%);background:#2f7d46;clip-path:polygon(50% 0,100% 100%,0 100%)}
+.tree-layer.l1{top:16px;width:62px;height:52px}.tree-layer.l2{top:52px;width:92px;height:66px}.tree-layer.l3{top:92px;width:118px;height:66px}
+.tree-trunk{position:absolute;left:50%;bottom:0;width:16px;height:18px;transform:translateX(-50%);background:#7a5236}
+.gift{position:absolute;bottom:-4px;width:24px;height:20px;border-radius:3px}
+.gift.g1{left:4px;background:#c9404d}.gift.g2{right:2px;background:#3f7dbe}
+.fireplace{right:2%;bottom:16%;width:132px;height:142px;background:#9c5a4a;border:6px solid #7d4234;border-radius:6px 6px 0 0}
+.mantel{position:absolute;left:-8px;right:-8px;top:-8px;height:14px;border-radius:4px;background:#7a5236}
+.firebox{position:absolute;left:32px;bottom:0;width:68px;height:76px;border-radius:34px 34px 0 0;background:#2a1a16;overflow:hidden}
+.flame{position:absolute;left:50%;bottom:2px;width:30px;height:48px;transform:translateX(-50%);border-radius:50% 50% 50% 50%/62% 62% 38% 38%;background:radial-gradient(circle at 50% 78%,#ffe27a 0 24%,#ff9a3d 48%,#e4572e 78%);animation:flameFlicker .7s ease-in-out infinite alternate}
+@keyframes flameFlicker{from{transform:translateX(-50%) scaleY(.92)}to{transform:translateX(-50%) scaleY(1.08)}}
+.stocking{position:absolute;top:12px;width:18px;height:34px;border-radius:4px 4px 10px 12px;background:#c9404d;border-top:6px solid #fff}
+.stocking.s-a{left:18px}.stocking.s-b{left:56px;background:#3f7d4e}.stocking.s-c{right:18px}
+
+/* ===== More: Sunset theme, Leo, Ash, coin star, outfits ===== */
+.room.theme-sunset{background:linear-gradient(180deg,#7a3b5e 0 8%,#c96a4a 8% 100%)}
+.room.theme-sunset .wall{background:linear-gradient(135deg,#f7c98f,#ee9a6a 75%,#dd7f57);border-bottom-color:#a85a44}
+.room.theme-sunset .sky{background:linear-gradient(#5e4a8a 0,#e2705e 55%,#ffc46a)}
+.room.theme-sunset .sun{width:58px;height:58px;left:44%;top:38%;background:#ffd76a;box-shadow:0 0 28px #ffb347}
+.room.theme-sunset .rug{background:linear-gradient(135deg,#f2d38a 0 25%,#eec27a 26% 50%,#f2d38a 51% 75%,#eec27a 76%)}
+.room.theme-sunset .sofa-back,.room.theme-sunset .sofa-seat{background:#3f8f8a;border-color:#2f6f6c}
+.npc.leo{left:auto;right:20%;bottom:22%}
+.leo-hair{background:#2f2a33!important}.leo-hair:after{display:none}
+.leo-shirt{background:#5b7fb8!important}
+.coin-star{position:absolute;z-index:16;left:64%;top:52%;width:38px;height:38px;border:0;border-radius:50%;background:transparent;color:#ffe27a;font-size:32px;text-shadow:0 0 14px #ffbf2e;cursor:pointer;animation:starBob 1.6s ease-in-out infinite}
+@keyframes starBob{0%,100%{transform:translateY(0) rotate(0deg)}50%{transform:translateY(-8px) rotate(12deg)}}
+.pet{position:absolute;z-index:8;left:42%;bottom:19%;width:74px;height:52px;cursor:pointer;filter:drop-shadow(5px 6px 3px rgba(57,61,74,.2))}
+.pet-body{position:absolute;left:8px;bottom:8px;width:46px;height:28px;border-radius:16px;background:#3a3230}
+.pet-body:before{content:"";position:absolute;left:6px;top:4px;width:18px;height:12px;border-radius:8px;background:#a97c50;opacity:.8}
+.pet-head{position:absolute;right:0;bottom:22px;width:28px;height:26px;border-radius:50%;background:#3a3230}
+.pet-ear{position:absolute;left:2px;top:-4px;width:10px;height:16px;border-radius:6px;background:#241f1e;transform:rotate(-18deg)}
+.pet-eye{position:absolute;right:7px;top:9px;width:4px;height:4px;border-radius:50%;background:#fff}
+.pet-nose{position:absolute;right:-2px;top:15px;width:7px;height:6px;border-radius:50%;background:#171314}
+.pet-tail{position:absolute;left:0;bottom:26px;width:20px;height:7px;border-radius:6px;background:#3a3230;transform-origin:right;animation:tailWag .5s ease-in-out infinite alternate}
+@keyframes tailWag{from{transform:rotate(-14deg)}to{transform:rotate(20deg)}}
+.pet-tag{position:absolute;left:50%;bottom:-14px;transform:translateX(-50%);padding:2px 7px;border-radius:8px;background:#fff;font-size:9px;font-weight:800;white-space:nowrap}
+.avatar.outfit-1 .shirt{background:#ffd166}
+.avatar.outfit-2 .shirt{background:#7757c9}
+.avatar.outfit-3 .shirt{background:#3f8f6e}
+.avatar.outfit-1 .shirt:after,.avatar.outfit-2 .shirt:after,.avatar.outfit-3 .shirt:after{background:rgba(255,255,255,.55)}

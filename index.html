@@ -77,14 +77,22 @@
             <button type="button" class="camera-button" id="cameraButton" title="Photo mode" aria-label="Photo mode">
               <svg viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3v12H4V7Zm8 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" /></svg>
             </button>
+            <div class="theme-bar" role="group" aria-label="Room themes">
+              <button type="button" class="theme-btn active" data-theme="galaxy">✦ Galaxy</button>
+              <button type="button" class="theme-btn" data-theme="cozy">📚 Cozy</button>
+              <button type="button" class="theme-btn" data-theme="gamer">🎮 Gamer</button>
+              <button type="button" class="theme-btn" data-theme="christmas">🎄 Christmas</button>
+              <button type="button" class="theme-btn" data-theme="sunset">🌅 Sunset</button>
+            </div>
           </div>
 
-          <div class="room" id="room">
+          <div class="room theme-galaxy" id="room">
             <div class="lighting-glow"></div>
             <div class="atmosphere"></div>
+            <div class="string-lights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
             <div class="wall">
               <div class="window">
-                <div class="sky"><span class="sun"></span><span class="cloud c1"></span><span class="cloud c2"></span></div>
+                <div class="sky"><span class="sun"></span><span class="moon"></span><span class="cloud c1"></span><span class="cloud c2"></span><span class="star s1"></span><span class="star s2"></span><span class="star s3"></span></div>
                 <div class="window-frame h"></div><div class="window-frame v"></div>
               </div>
               <div class="shelf">
@@ -110,6 +118,29 @@
               <div class="lamp furniture" data-name="Floor Lamp" data-cost="75">
                 <div class="lamp-shade"></div><div class="lamp-post"></div><div class="lamp-base"></div>
               </div>
+              <div class="bookshelf furniture theme-item t-cozy t-galaxy" data-name="Bookshelf" data-cost="240">
+                <div class="shelf-row r1"><i></i><i></i><i></i><i></i></div>
+                <div class="shelf-row r2"><i></i><i></i><i></i></div>
+                <div class="shelf-row r3"><i></i><i></i><i></i><i></i></div>
+              </div>
+              <div class="reading-chair furniture theme-item t-cozy t-galaxy" data-name="Reading Chair" data-cost="210">
+                <div class="chair-back"></div><div class="chair-seat"></div><div class="chair-blanket"></div>
+              </div>
+              <div class="gaming-desk furniture theme-item t-gamer" data-name="Gaming Desk" data-cost="320">
+                <div class="monitor"><span></span></div><div class="desk-top"></div><div class="desk-leg"></div><div class="keyboard"></div>
+              </div>
+              <div class="telescope furniture theme-item t-galaxy" data-name="Telescope" data-cost="260">
+                <div class="scope"></div><div class="tripod"></div>
+              </div>
+              <div class="beanbag furniture theme-item t-gamer" data-name="Bean Bag" data-cost="110">
+                <div class="bag b1"></div><div class="bag b2"></div>
+              </div>
+              <div class="christmas-tree furniture theme-item t-christmas" data-name="Christmas Tree" data-cost="280">
+                <div class="tree-star">★</div><div class="tree-layer l1"></div><div class="tree-layer l2"></div><div class="tree-layer l3"></div><div class="tree-trunk"></div><div class="gift g1"></div><div class="gift g2"></div>
+              </div>
+              <div class="fireplace furniture theme-item t-christmas" data-name="Fireplace" data-cost="340">
+                <div class="mantel"></div><div class="firebox"><span class="flame"></span></div><div class="stocking s-a"></div><div class="stocking s-b"></div><div class="stocking s-c"></div>
+              </div>
 
               <div class="avatar" id="avatar" style="--x: 56%; --y: 66%">
                 <div class="shadow"></div>
@@ -128,6 +159,20 @@
                 <div class="name-tag">Jake · You</div>
               </div>
 
+              <button class="coin-star" id="coinStar" type="button" aria-label="Collect a star coin">★</button>
+              <div class="pet" id="pet" role="button" aria-label="Pet Ash" title="Ash">
+                <div class="pet-tail"></div><div class="pet-body"></div>
+                <div class="pet-head"><div class="pet-ear"></div><div class="pet-eye"></div><div class="pet-nose"></div></div>
+                <span class="pet-tag">Ash</span>
+              </div>
+              <button class="npc leo" id="npcLeo" type="button" aria-label="Talk to Leo">
+                <div class="npc-shadow"></div>
+                <div class="npc-body">
+                  <div class="npc-head"><div class="npc-hair leo-hair"></div><div class="npc-eye left"></div><div class="npc-eye right"></div><div class="npc-smile"></div></div>
+                  <div class="npc-dress leo-shirt"></div><div class="npc-arm left"></div><div class="npc-arm right"></div>
+                </div>
+                <span>Leo</span>
+              </button>
               <button class="npc" id="npc" type="button" aria-label="Talk to Mia">
                 <div class="npc-shadow"></div>
                 <div class="npc-body">
@@ -193,6 +238,22 @@
           <button class="shop-item" type="button" data-item="Beach Poster" data-cost="160" data-color="blue">
             <span class="item-preview poster"><i></i></span>
             <span class="item-name">Beach Poster</span><span class="item-price"><b>$</b> 160</span>
+          </button>
+          <button class="shop-item" type="button" data-item="Telescope" data-cost="260" data-theme-link="galaxy">
+            <span class="item-preview poster"><i></i></span>
+            <span class="item-name">Telescope → Galaxy</span><span class="item-price"><b>$</b> 260</span>
+          </button>
+          <button class="shop-item" type="button" data-item="Bookshelf" data-cost="240" data-theme-link="cozy">
+            <span class="item-preview chair"><i></i><b></b></span>
+            <span class="item-name">Bookshelf → Cozy</span><span class="item-price"><b>$</b> 240</span>
+          </button>
+          <button class="shop-item" type="button" data-item="Gaming Desk" data-cost="320" data-theme-link="gamer">
+            <span class="item-preview lamp-shop"><i></i><b></b></span>
+            <span class="item-name">Gaming Desk → Gamer</span><span class="item-price"><b>$</b> 320</span>
+          </button>
+          <button class="shop-item" type="button" data-item="Christmas Tree" data-cost="280" data-theme-link="christmas">
+            <span class="item-preview palm"><i></i><i></i><b></b></span>
+            <span class="item-name">Christmas Tree → Christmas</span><span class="item-price"><b>$</b> 280</span>
           </button>
         </div>
       </section>

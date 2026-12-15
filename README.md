@@ -1,8 +1,22 @@
 # YoWorld Social Game
 
-A browser-based social room game prototype with an isometric-style room, walkable avatar, NPC, chat panel, furniture shop, room editor, and ambient audio.
+A browser-based social room game with an isometric-style room, walkable avatar, NPC, chat panel, furniture shop, room editor, and ambient audio.
 
-## Run locally
+Five switchable room themes (Galaxy Loft is the default): Galaxy Loft, Cozy Reading, Gamer Hangout, Christmas Cozy, and Sunset Beach. Use the theme buttons in the scene toolbar; your choice is remembered on this device.
+
+More to do: talk to Mia or Leo, pet Ash the dog, collect the moving coin star (+25 coins), cycle outfits in Wardrobe, and buy theme furniture in the Shop — Telescope, Bookshelf, Gaming Desk, and Christmas Tree jump you straight to their room theme.
+
+## Run as an Electron app (desktop)
+
+```sh
+npm install
+npm start
+```
+
+That opens YoWorld in its own 1280×800 desktop window — no browser, no server.
+Build a distributable with `npm run dist` (Linux AppImage: `npm run dist:linux`, Windows portable: `npm run dist:win`).
+
+## Run locally (web)
 
 From this directory, start a static server:
 
