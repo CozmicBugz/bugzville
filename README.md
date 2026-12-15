@@ -6,6 +6,10 @@ Five switchable room themes (Galaxy Loft is the default): Galaxy Loft, Cozy Read
 
 More to do: talk to Mia or Leo, pet Ash the dog, collect the moving coin star (+25 coins), cycle outfits in Wardrobe, and buy theme furniture in the Shop — Telescope, Bookshelf, Gaming Desk, and Christmas Tree jump you straight to their room theme.
 
+v0.3: a second room — the Bedroom (Living / Bedroom toggle, with bed, nightstand, and dresser; themes recolor the bed too) — a Friends drawer (say hi to Mia and Leo, pet Ash from the list), a real daily quest (visit all 5 themes for +150 coins), and a persistent save: coins, quest progress, visited themes, and outfit are remembered on this device.
+
+v0.4: a third room — the Yard (grass, fence-sky wall, apple tree, picnic table, flower patch) — an XP / level system (pet Ash, collect stars, chat, switch rooms, and buy furniture to level up from 12; click your profile to see your XP), a once-a-day 🎁 Bonus button (25–100 coins), and living chat: Mia and Leo reply to your messages.
+
 ## Run as an Electron app (desktop)
 
 ```sh

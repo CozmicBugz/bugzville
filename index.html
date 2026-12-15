@@ -59,10 +59,10 @@
               <span>Daily quest</span>
               <button type="button" aria-label="Close quest">×</button>
             </div>
-            <p>Decorate your room</p>
+            <p>Visit all 5 room themes</p>
             <div class="progress-row">
-              <div class="progress"><span id="questProgress" style="width: 60%"></span></div>
-              <strong id="questText">3/5</strong>
+              <div class="progress"><span id="questProgress" style="width: 0%"></span></div>
+              <strong id="questText">0/5</strong>
             </div>
             <div class="quest-reward"><span class="coin-icon mini">$</span><strong>150</strong></div>
           </section>
@@ -83,6 +83,12 @@
               <button type="button" class="theme-btn" data-theme="gamer">🎮 Gamer</button>
               <button type="button" class="theme-btn" data-theme="christmas">🎄 Christmas</button>
               <button type="button" class="theme-btn" data-theme="sunset">🌅 Sunset</button>
+            </div>
+            <div class="theme-bar" role="group" aria-label="Rooms">
+              <button type="button" class="room-btn active" data-room="living">🛋️ Living</button>
+              <button type="button" class="room-btn" data-room="bedroom">🛏️ Bedroom</button>
+              <button type="button" class="room-btn" data-room="yard">🌳 Yard</button>
+              <button type="button" class="theme-btn" id="bonusButton">🎁 Bonus</button>
             </div>
           </div>
 
@@ -137,6 +143,24 @@
               </div>
               <div class="christmas-tree furniture theme-item t-christmas" data-name="Christmas Tree" data-cost="280">
                 <div class="tree-star">★</div><div class="tree-layer l1"></div><div class="tree-layer l2"></div><div class="tree-layer l3"></div><div class="tree-trunk"></div><div class="gift g1"></div><div class="gift g2"></div>
+              </div>
+              <div class="yard-tree furniture yard-item" data-name="Apple Tree" data-cost="220">
+                <div class="tree-canopy"></div><div class="tree-trunk-yard"></div>
+              </div>
+              <div class="picnic furniture yard-item" data-name="Picnic Table" data-cost="170">
+                <div class="picnic-top"></div><div class="picnic-bench b-a"></div><div class="picnic-bench b-b"></div>
+              </div>
+              <div class="flowers furniture yard-item" data-name="Flower Patch" data-cost="60">
+                <span>🌷</span><span>🌻</span><span>🌷</span><span>🌼</span>
+              </div>
+              <div class="bed furniture bedroom-item" data-name="Cozy Bed" data-cost="300">
+                <div class="bed-head"></div><div class="bed-blanket"></div><div class="bed-pillow"></div>
+              </div>
+              <div class="nightstand furniture bedroom-item" data-name="Nightstand" data-cost="90">
+                <div class="stand-top"></div><div class="stand-body"></div><div class="stand-lamp"></div>
+              </div>
+              <div class="dresser furniture bedroom-item" data-name="Dresser" data-cost="190">
+                <div class="dresser-top"></div><div class="dresser-drawer d1"></div><div class="dresser-drawer d2"></div>
               </div>
               <div class="fireplace furniture theme-item t-christmas" data-name="Fireplace" data-cost="340">
                 <div class="mantel"></div><div class="firebox"><span class="flame"></span></div><div class="stocking s-a"></div><div class="stocking s-b"></div><div class="stocking s-c"></div>
@@ -255,6 +279,18 @@
             <span class="item-preview palm"><i></i><i></i><b></b></span>
             <span class="item-name">Christmas Tree → Christmas</span><span class="item-price"><b>$</b> 280</span>
           </button>
+        </div>
+      </section>
+
+      <section class="shop-drawer" id="friendsDrawer" aria-label="Friends" aria-hidden="true">
+        <div class="drawer-header">
+          <div><span class="eyebrow">Online now</span><h2>Friends</h2></div>
+          <button type="button" id="closeFriends" aria-label="Close friends">×</button>
+        </div>
+        <div class="friend-list">
+          <button class="friend-row" type="button" data-friend="Mia"><span class="chat-avatar mia">M</span><span><strong>Mia</strong><small>Love this room! 💛</small></span><b>Say hi</b></button>
+          <button class="friend-row" type="button" data-friend="Leo"><span class="chat-avatar leo">L</span><span><strong>Leo</strong><small>Come visit my place!</small></span><b>Say hi</b></button>
+          <button class="friend-row" type="button" data-friend="Ash"><span class="chat-avatar" style="background:#3a3230">A</span><span><strong>Ash</strong><small>Guarding the rug 🐾</small></span><b>Pet</b></button>
         </div>
       </section>
 
