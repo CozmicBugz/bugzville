@@ -1,0 +1,1730 @@
+/* ============================================================
+   YoVille — game logic. Single file, no build step.
+   ============================================================ */
+(function () {
+"use strict";
+var $ = function (s, r) { return (r || document).querySelector(s); };
+var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+var clamp = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
+var rnd = function (a, b) { return a + Math.random() * (b - a); };
+var pick = function (a) { return a[(Math.random() * a.length) | 0]; };
+var fmt = function (n) { return Math.round(n).toLocaleString("en-US"); };
+var now = function () { return Date.now(); };
+var today = function () { return new Date().toISOString().slice(0, 10); };
+var lerp = function (a, b, t) { return a + (b - a) * t; };
+var esc = function (s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+};
+function shade(hex, amt) {
+  var c = String(hex).replace("#", "");
+  if (c.length === 3) c = c.split("").map(function (x) { return x + x; }).join("");
+  var n = parseInt(c, 16);
+  if (!isFinite(n)) return hex;
+  var r = clamp(Math.round(((n >> 16) & 255) + 255 * amt), 0, 255);
+  var g = clamp(Math.round(((n >> 8) & 255) + 255 * amt), 0, 255);
+  var b = clamp(Math.round((n & 255) + 255 * amt), 0, 255);
+  return "rgb(" + r + "," + g + "," + b + ")";
+}
+
+/* ---------------- DATA ---------------- */
+var SKINS = ["#f6d3b3", "#eec2a0", "#d9a172", "#b87b4c", "#8d5a33", "#f2dcc9", "#c98f63"];
+var HAIRS = ["#2b1b13", "#5b3a1e", "#a0602a", "#d9a441", "#e8d6b0", "#b5452b", "#7a4bd6", "#ff6fa5"];
+var SHIRTS = ["#ff5c8a", "#8a5cff", "#3ecfa0", "#ffc247", "#6fb8ff", "#1b1430", "#ff8a4c", "#f4f0ff"];
+
+var PLACES = {
+  downtown:     { name: "Downtown",     kind: "outdoor", theme: "city",   n: 9, wx: [.16, .84] },
+  neighborhood: { name: "Neighborhood", kind: "outdoor", theme: "suburb", n: 8, wx: [.14, .86] },
+  park:         { name: "Park",         kind: "outdoor", theme: "park",   n: 8, wx: [.14, .86] },
+  beach:        { name: "Beach",        kind: "outdoor", theme: "beach",  n: 7, wx: [.14, .86] },
+  market:       { name: "Market",       kind: "outdoor", theme: "market", n: 8, wx: [.16, .84] },
+  home:         { name: "My Home",      kind: "indoor",  theme: "home",   n: 1, wx: [.30, .70] },
+  garage:       { name: "Garage",       kind: "indoor",  theme: "garage", n: 1, wx: [.30, .70] },
+  cafe:         { name: "Café",         kind: "indoor",  theme: "cafe",   n: 4, wx: [.20, .80] },
+  club:         { name: "Club",         kind: "indoor",  theme: "club",   n: 8, wx: [.16, .84] },
+  bank:         { name: "Bank",         kind: "indoor",  theme: "bank",   n: 3, wx: [.25, .75] }
+};
+var PLACE_ORDER = ["downtown", "neighborhood", "home", "garage", "market", "bank", "park", "beach", "cafe", "club"];
+var PLACE_ICON = { downtown: "🏙️", neighborhood: "🏘️", home: "🏠", garage: "🚗", market: "🛒", bank: "🏦", park: "🌳", beach: "🏖️", cafe: "☕", club: "🪩" };
+
+var ITEMS = [
+  { id: "sofa-pink",   n: "Pink Sofa",       cat: "furniture", price: 180,  ic: "🛋️", kind: "sofa",    c: "#ff9ec4", desc: "Seat 2. Very sit-able." },
+  { id: "sofa-mint",   n: "Mint Sofa",       cat: "furniture", price: 220,  ic: "🛋️", kind: "sofa",    c: "#9fe3cd", desc: "Cooler than it looks." },
+  { id: "sofa-violet", n: "Velvet Sofa",     cat: "furniture", price: 340,  ic: "🛋️", kind: "sofa",    c: "#b79cff", desc: "Fancy living." },
+  { id: "armchair",    n: "Armchair",        cat: "furniture", price: 140,  ic: "🪑", kind: "chair",   c: "#f2c27a", desc: "A single, dignified seat." },
+  { id: "chair-mint",  n: "Bistro Chair",    cat: "furniture", price: 90,   ic: "🪑", kind: "chair",   c: "#8fd9c0", desc: "Small and cheerful." },
+  { id: "table-round", n: "Round Table",     cat: "furniture", price: 160,  ic: "🪵", kind: "table",   c: "#c98b53", desc: "Holds your drinks." },
+  { id: "table-glass", n: "Glass Table",     cat: "furniture", price: 280,  ic: "🍸", kind: "table",   c: "#bfe6f5", desc: "Very modern." },
+  { id: "bed-pink",    n: "Pink Bed",        cat: "furniture", price: 300,  ic: "🛏️", kind: "bed",     c: "#ff9ec4", desc: "Sleep to restore energy." },
+  { id: "bed-blue",    n: "Blue Bed",        cat: "furniture", price: 300,  ic: "🛏️", kind: "bed",     c: "#8fbcff", desc: "Deep sleep guaranteed." },
+  { id: "rug-round",   n: "Round Rug",       cat: "furniture", price: 70,   ic: "⚪", kind: "rug",     c: "#ffd6e6", desc: "Under everything." },
+  { id: "rug-stripe",  n: "Striped Rug",     cat: "furniture", price: 110,  ic: "🎨", kind: "rug",     c: "#cbb6ff", desc: "Bold floor choices." },
+  { id: "lamp-floor",  n: "Floor Lamp",      cat: "furniture", price: 95,   ic: "💡", kind: "lamp",    c: "#ffe9a8", desc: "Click to switch on and off." },
+  { id: "bookshelf",   n: "Bookshelf",       cat: "furniture", price: 200,  ic: "📚", kind: "shelf",   c: "#a86b3c", desc: "Read a book for XP." },
+  { id: "tv",          n: "Big TV",          cat: "furniture", price: 420,  ic: "📺", kind: "tv",      c: "#2a2540", desc: "Watch something." },
+  { id: "fridge",      n: "Fridge",          cat: "furniture", price: 260,  ic: "🧊", kind: "fridge",  c: "#dfe9f2", desc: "Snack for energy." },
+  { id: "plant",       n: "Potted Palm",     cat: "furniture", price: 60,   ic: "🪴", kind: "plant",   c: "#5fbf7a", desc: "Alive, allegedly." },
+  { id: "piano",       n: "Upright Piano",   cat: "furniture", price: 520,  ic: "🎹", kind: "piano",   c: "#2f2536", desc: "Play a tune for XP." },
+  { id: "desk",        n: "Work Desk",       cat: "furniture", price: 240,  ic: "🖥️", kind: "desk",    c: "#8a6a4f", desc: "Do a shift for coins." },
+  { id: "beanbag",     n: "Bean Bag",        cat: "furniture", price: 80,   ic: "🫧", kind: "beanbag", c: "#ffb4a2", desc: "Sink into it." },
+  { id: "fireplace",   n: "Fireplace",       cat: "furniture", price: 380,  ic: "🔥", kind: "fire",    c: "#8a5a3c", desc: "Cosy on a cold night." },
+  { id: "pooltable",   n: "Pool Table",      cat: "furniture", price: 460,  ic: "🎱", kind: "pool",    c: "#2f8f5b", desc: "Play a game for XP." },
+  { id: "hottub",      n: "Hot Tub",         cat: "furniture", price: 600,  ic: "🛁", kind: "tub",     c: "#8fd3e8", desc: "Relax, restore energy." },
+  { id: "wall-art",    n: "Framed Art",      cat: "decor", price: 85,  ic: "🖼️", kind: "art",    c: "#ffd6e6", desc: "Instant taste." },
+  { id: "wall-clock",  n: "Wall Clock",      cat: "decor", price: 65,  ic: "🕰️", kind: "clock",  c: "#f3e6cf", desc: "It ticks." },
+  { id: "poster",      n: "Band Poster",     cat: "decor", price: 55,  ic: "🎸", kind: "poster", c: "#7a4bd6", desc: "Loud." },
+  { id: "cactus",      n: "Tiny Cactus",     cat: "decor", price: 35,  ic: "🌵", kind: "cactus", c: "#6cc08b", desc: "Low maintenance." },
+  { id: "balloons",    n: "Balloon Bunch",   cat: "decor", price: 45,  ic: "🎈", kind: "balloon",c: "#ff7aa8", desc: "Party anywhere." },
+  { id: "statue",      n: "Garden Gnome",    cat: "decor", price: 120, ic: "🧙", kind: "gnome",  c: "#ff8a4c", desc: "Guards the place." },
+  { id: "neon",        n: "Neon Sign",       cat: "decor", price: 210, ic: "💠", kind: "neon",   c: "#8a5cff", desc: "Says your name in light." },
+  { id: "wall-blush",  n: "Blush Wallpaper", cat: "wall", price: 90,  ic: "🟥", wall: "#ffd9e6", desc: "Soft pink walls." },
+  { id: "wall-mint",   n: "Mint Wallpaper",  cat: "wall", price: 90,  ic: "🟩", wall: "#cdeee1", desc: "Fresh green walls." },
+  { id: "wall-lilac",  n: "Lilac Wallpaper", cat: "wall", price: 90,  ic: "🟪", wall: "#e2d6ff", desc: "Dreamy violet walls." },
+  { id: "wall-sand",   n: "Sand Wallpaper",  cat: "wall", price: 90,  ic: "🟨", wall: "#f5e6c8", desc: "Warm beige walls." },
+  { id: "wall-ink",    n: "Ink Wallpaper",   cat: "wall", price: 140, ic: "⬛", wall: "#3a3357", desc: "Dark and dramatic." },
+  { id: "floor-oak",   n: "Oak Floor",       cat: "floor", price: 120, ic: "🟫", floor: "#c89b6a", desc: "Classic wood." },
+  { id: "floor-tile",  n: "Checker Tile",    cat: "floor", price: 150, ic: "⬜", floor: "#ece6f7", desc: "Black and white, sort of." },
+  { id: "floor-rug",   n: "Plush Carpet",    cat: "floor", price: 130, ic: "🟪", floor: "#d8c9f2", desc: "Soft underfoot." },
+  { id: "car-hatch",   n: "Little Hatch",    cat: "car", price: 1200, ic: "🚙", car: { body: "#ff7aa8", roof: "#ffd6e6", spd: 1.0,  seats: 2 }, desc: "Your first wheels." },
+  { id: "car-sedan",   n: "Town Sedan",      cat: "car", price: 2400, ic: "🚗", car: { body: "#6fb8ff", roof: "#cfe8ff", spd: 1.15, seats: 4 }, desc: "Comfortable and sensible." },
+  { id: "car-suv",     n: "Trail SUV",       cat: "car", price: 3800, ic: "🚙", car: { body: "#3ecfa0", roof: "#d6f6ec", spd: 1.25, seats: 5 }, desc: "Room for the whole crew." },
+  { id: "car-truck",   n: "Pickup Truck",    cat: "car", price: 3100, ic: "🛻", car: { body: "#ff8a4c", roof: "#ffe0cc", spd: 1.1,  seats: 3 }, desc: "Hauls furniture for free." },
+  { id: "car-sport",   n: "Violet Sport",    cat: "car", price: 6200, ic: "🏎️", car: { body: "#8a5cff", roof: "#e4dbff", spd: 1.75, seats: 2 }, desc: "Fast. Loud. Yours." },
+  { id: "car-gold",    n: "Gold Cruiser",    cat: "car", price: 9500, ic: "🚘", car: { body: "#ffc247", roof: "#fff0c2", spd: 1.9,  seats: 2 }, desc: "Everyone waves at this one." }
+];
+function itemDef(id) { for (var i = 0; i < ITEMS.length; i++) if (ITEMS[i].id === id) return ITEMS[i]; return null; }
+
+var OUTFITS = [
+  { id: "tee",    n: "Tee & Jeans",  ic: "👕", c: "#3a3357" },
+  { id: "dress",  n: "Summer Dress", ic: "👗", c: "#ff5c8a" },
+  { id: "hoodie", n: "Hoodie",       ic: "🧥", c: "#8a5cff" },
+  { id: "suit",   n: "Sharp Suit",   ic: "🤵", c: "#1b1430" },
+  { id: "shorts", n: "Shorts & Tee", ic: "🩳", c: "#3ecfa0" },
+  { id: "denim",  n: "Denim Jacket", ic: "🧢", c: "#4a7fd6" },
+  { id: "pjs",    n: "Cozy PJs",     ic: "🩱", c: "#b79cff" },
+  { id: "swim",   n: "Swimwear",     ic: "🩲", c: "#ffc247" }
+];
+
+var NPC_NAMES = ["Mia", "Leo", "Ash", "Nora", "Pip", "Junie", "Marco", "Tess", "Otis", "Wren", "Dax", "Lola"];
+var NPC_LOOKS = [
+  { skin: "#f6d3b3", hair: "#5b3a1e", shirt: "#ff5c8a" },
+  { skin: "#d9a172", hair: "#2b1b13", shirt: "#3ecfa0" },
+  { skin: "#eec2a0", hair: "#d9a441", shirt: "#6fb8ff" },
+  { skin: "#b87b4c", hair: "#2b1b13", shirt: "#ffc247" },
+  { skin: "#8d5a33", hair: "#5b3a1e", shirt: "#8a5cff" },
+  { skin: "#f2dcc9", hair: "#b5452b", shirt: "#ff8a4c" },
+  { skin: "#c98f63", hair: "#7a4bd6", shirt: "#f4f0ff" },
+  { skin: "#f6d3b3", hair: "#ff6fa5", shirt: "#1b1430" }
+];
+var CHATTER = ["anyone selling a sofa?", "just moved in down the street 🏡", "who's at the club tonight?", "my car is SO fast now", "the park is nice today", "brb decorating", "anyone want to dance?", "I finally hit level 10!", "saving up for the gold cruiser 😍", "coffee at the café, who's in?", "the beach is empty, come hang", "waves at everyone 👋", "just bought a hot tub", "lol", "my house looks so good now", "how do you get gems?", "the gnome in my yard is judging me", "hi hi hi", "running around town brb", "I love this place"];
+var REPLIES = ["hey! 👋", "haha yes", "same honestly", "come to the park!", "nice", "I'm decorating rn", "want to go for a drive?", "❤️", "meet you at the café?", "omg hi", "ok!", ":)", "where are you?", "I'll be at the club later", "that's so cool", "haha true"];
+
+/* ---------------- SAVE ---------------- */
+var SAVE_KEY = "yoville-save-v1";
+function blankSave() {
+  return {
+    v: 1, started: false,
+    player: { name: "You", skin: SKINS[0], hair: HAIRS[0], shirt: SHIRTS[0] },
+    coins: 1500, gems: 10, xp: 0, energy: 100, place: "downtown", outfit: "tee",
+    owned: [], placed: {}, walls: {}, floors: {}, cars: [], activeCar: null,
+    lastDay: today(), daily: { quests: {}, bonus: false },
+    stats: { visits: 0, waves: 0, dances: 0, drives: 0, chats: 0, purchases: 0, shifts: 0 },
+    flags: {}
+  };
+}
+var S = blankSave();
+function load() {
+  try {
+    var raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return false;
+    var d = JSON.parse(raw);
+    if (!d || typeof d !== "object") return false;
+    S = Object.assign(blankSave(), d);
+    S.player = Object.assign(blankSave().player, d.player || {});
+    S.stats = Object.assign(blankSave().stats, d.stats || {});
+    S.daily = Object.assign({ quests: {}, bonus: false }, d.daily || {});
+    S.placed = d.placed || {}; S.walls = d.walls || {}; S.floors = d.floors || {};
+    S.cars = d.cars || []; S.owned = d.owned || []; S.flags = d.flags || {};
+    if (!PLACES[S.place]) S.place = "downtown";
+    PLACE_ORDER.forEach(function (p) { if (!Array.isArray(S.placed[p])) S.placed[p] = []; });
+    return !!S.started;
+  } catch (e) { return false; }
+}
+var saveTimer = 0;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(function () {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {}
+  }, 150);
+}
+
+/* ---------------- LEVELS ---------------- */
+function xpFor(lv) { return 60 + lv * 40; }
+function levelOf(xp) {
+  var lv = 1, acc = 0, need = xpFor(1);
+  while (xp >= acc + need && lv < 99) { acc += need; lv++; need = xpFor(lv); }
+  return { lv: lv, into: xp - acc, need: need };
+}
+function addXP(n) {
+  var before = levelOf(S.xp).lv;
+  S.xp += n;
+  var after = levelOf(S.xp).lv;
+  if (after > before) {
+    var gems = (after - before) * 2;
+    S.gems += gems;
+    toast("Level " + after + "! +" + gems + " gems ◆");
+    burst(0.5, 0.6, "#ffc247", 26);
+    sfx("level");
+  }
+  updateHud(); save();
+}
+
+/* ---------------- QUESTS ---------------- */
+var QUESTS = [
+  { id: "visit3",  t: "Get around",     s: "Visit 3 different places",   goal: 3, coins: 200, gems: 1 },
+  { id: "wave5",   t: "Say hello",      s: "Wave at 5 people",           goal: 5, coins: 150, gems: 1 },
+  { id: "buy1",    t: "Treat yourself", s: "Buy 1 thing in the shop",    goal: 1, coins: 100, gems: 1 },
+  { id: "dance1",  t: "Feel the beat",  s: "Dance anywhere",             goal: 1, coins: 120, gems: 1 },
+  { id: "drive1",  t: "Sunday driver",  s: "Go for a drive",             goal: 1, coins: 180, gems: 1 },
+  { id: "chat3",   t: "Small talk",     s: "Send 3 chat messages",       goal: 3, coins: 130, gems: 1 },
+  { id: "coins2k", t: "Coin collector", s: "Hold 2,000 coins at once",   goal: 1, coins: 250, gems: 2 }
+];
+function rollDay() {
+  if (S.lastDay !== today()) {
+    S.lastDay = today(); S.daily = { quests: {}, bonus: false }; S.energy = 100; save();
+  }
+}
+function qProg(id) { rollDay(); return S.daily.quests[id] || 0; }
+function qTick(id, n) {
+  if (n === undefined) n = 1;
+  rollDay();
+  var q = null;
+  for (var i = 0; i < QUESTS.length; i++) if (QUESTS[i].id === id) q = QUESTS[i];
+  if (!q) return;
+  var cur = qProg(id);
+  if (cur >= q.goal) return;
+  S.daily.quests[id] = clamp(cur + n, 0, q.goal);
+  if (S.daily.quests[id] >= q.goal) {
+    S.coins += q.coins; S.gems += q.gems;
+    toast("Quest done: " + q.t + " +" + q.coins + " coins +" + q.gems + "◆");
+    sfx("coin");
+  }
+  updateHud(); renderQuestMini(); save();
+}
+
+/* ---------------- AUDIO ---------------- */
+var actx = null, sfxOn = true;
+function audio() {
+  if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  return actx;
+}
+function sfx(kind) {
+  if (!sfxOn) return;
+  var a = audio(); if (!a) return;
+  if (a.state === "suspended") { try { a.resume(); } catch (e) {} }
+  var map = {
+    coin: [880, 1320, .10, "triangle", .05], pop: [520, 700, .08, "sine", .04],
+    step: [180, 150, .04, "sine", .012], level: [523, 1046, .35, "triangle", .06],
+    click: [420, 380, .05, "square", .015], error: [220, 160, .16, "sawtooth", .03],
+    drive: [140, 90, .25, "sawtooth", .03]
+  };
+  var d = map[kind] || map.click;
+  var t = a.currentTime, g = a.createGain(), o = a.createOscillator();
+  o.type = d[3]; o.frequency.setValueAtTime(d[0], t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(40, d[1]), t + d[2]);
+  g.gain.setValueAtTime(d[4], t);
+  g.gain.exponentialRampToValueAtTime(.0001, t + d[2]);
+  o.connect(g); g.connect(a.destination);
+  o.start(t); o.stop(t + d[2] + .02);
+}
+
+/* ---------------- CANVAS ---------------- */
+var stage = $("#stage");
+var ctx = stage.getContext("2d");
+var W = 0, H = 0, DPR = 1;
+function resize() {
+  var r = stage.getBoundingClientRect();
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = Math.max(1, r.width); H = Math.max(1, r.height);
+  stage.width = Math.round(W * DPR); stage.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+if (window.ResizeObserver) new ResizeObserver(resize).observe(stage);
+window.addEventListener("resize", resize);
+
+var player = { x: .5, y: .78, tx: .5, ty: .78, walk: 0, moving: false, action: null, actionT: 0, speed: .00042 };
+var npcs = [], particles = [], speech = null;
+var camZoom = 1, photoMode = false, editMode = false, editGhost = null;
+var lastT = performance.now();
+var loopRunning = false;
+
+function makeNPCs(place) {
+  var p = PLACES[place];
+  npcs = [];
+  for (var i = 0; i < p.n; i++) {
+    var look = NPC_LOOKS[(i + place.length) % NPC_LOOKS.length];
+    var x = rnd(p.wx[0], p.wx[1]), y = rnd(.46, .84);
+    npcs.push({
+      id: "n" + i, name: NPC_NAMES[(i + place.length * 3) % NPC_NAMES.length],
+      x: x, y: y, tx: x, ty: y, moving: false, wait: rnd(600, 4000), walk: 0,
+      skin: look.skin, hair: look.hair, shirt: look.shirt,
+      action: null, actionT: 0, chatT: rnd(8000, 26000)
+    });
+  }
+}
+
+/* --- primitives --- */
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h);
+}
+function shadow(x, y, w, a) {
+  if (a === undefined) a = .18;
+  ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = "#000";
+  ctx.beginPath(); ctx.ellipse(x, y, w, w * .32, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+}
+function ellipse(x, y, rx, ry, color) {
+  ctx.fillStyle = color; ctx.beginPath();
+  ctx.ellipse(x, y, Math.max(.1, rx), Math.max(.1, ry), 0, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawPerson(x, y, s, look, opts) {
+  opts = opts || {};
+  var hair = opts.hair || look.hair, skin = opts.skin || look.skin;
+  var shirt = opts.shirt || look.shirt, style = opts.style || "tee";
+  var walk = opts.walk || 0, action = opts.action, actionT = opts.actionT || 0;
+  var bob = Math.sin(walk * 2) * 1.1 * s;
+  var swing = Math.sin(walk * 2) * 5 * s;
+  ctx.save(); ctx.translate(x, y - bob);
+  shadow(0, bob + 2, 13 * s, .16);
+  var legC = style === "suit" ? "#2b2740" : (style === "dress" || style === "swim") ? skin : style === "pjs" ? "#e9e2ff" : "#3d4b6e";
+  ctx.fillStyle = legC;
+  rr(-6 * s, -14 * s, 5 * s, 14 * s + swing, 2.4 * s); ctx.fill();
+  rr(1 * s, -14 * s, 5 * s, 14 * s - swing, 2.4 * s); ctx.fill();
+  ctx.fillStyle = "#241d38";
+  rr(-6.5 * s, -2 * s + swing, 6 * s, 3.2 * s, 1.6 * s); ctx.fill();
+  rr(.8 * s, -2 * s - swing, 6 * s, 3.2 * s, 1.6 * s); ctx.fill();
+  if (style === "dress") {
+    ctx.fillStyle = shirt; ctx.beginPath();
+    ctx.moveTo(-8 * s, -22 * s); ctx.lineTo(8 * s, -22 * s); ctx.lineTo(11 * s, -10 * s); ctx.lineTo(-11 * s, -10 * s);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = shirt; rr(-8 * s, -30 * s, 16 * s, 18 * s, 6 * s); ctx.fill();
+  if (style === "hoodie") { ctx.fillStyle = "rgba(0,0,0,.12)"; rr(-8 * s, -30 * s, 16 * s, 5 * s, 5 * s); ctx.fill(); }
+  if (style === "suit") { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(-2.5 * s, -30 * s); ctx.lineTo(2.5 * s, -30 * s); ctx.lineTo(0, -23 * s); ctx.closePath(); ctx.fill(); }
+  if (style === "denim") { ctx.fillStyle = "rgba(255,255,255,.22)"; rr(-8 * s, -30 * s, 3.4 * s, 18 * s, 3 * s); ctx.fill(); }
+  ctx.fillStyle = skin;
+  var armA = action === "wave" ? Math.sin(actionT * .012) * .5 - .45 : action === "dance" ? Math.sin(actionT * .014) * .7 - .3 : 0;
+  ctx.save(); ctx.translate(-8 * s, -28 * s); ctx.rotate(armA); rr(-2.6 * s, 0, 4.6 * s, 12 * s, 2.2 * s); ctx.fill(); ctx.restore();
+  ctx.save(); ctx.translate(8 * s, -28 * s); ctx.rotate(-armA * .6); rr(-2 * s, 0, 4.6 * s, 12 * s, 2.2 * s); ctx.fill(); ctx.restore();
+  ellipse(0, -37 * s, 8.2 * s, 8.6 * s, skin);
+  ctx.fillStyle = hair;
+  ctx.beginPath(); ctx.arc(0, -39 * s, 8.6 * s, Math.PI * 1.04, Math.PI * 1.96); ctx.fill();
+  rr(-8.6 * s, -39.5 * s, 17.2 * s, 5 * s, 3 * s); ctx.fill();
+  if (style === "pjs" || style === "dress") { ellipse(-8 * s, -34 * s, 2.6 * s, 5 * s, hair); ellipse(8 * s, -34 * s, 2.6 * s, 5 * s, hair); }
+  ellipse(-2.8 * s, -37 * s, .95 * s, 1.25 * s, "#2b2233");
+  ellipse(2.8 * s, -37 * s, .95 * s, 1.25 * s, "#2b2233");
+  ctx.strokeStyle = "#2b2233"; ctx.lineWidth = 1.1 * s; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.arc(0, -34 * s, 2.4 * s, .15 * Math.PI, .85 * Math.PI); ctx.stroke();
+  ctx.globalAlpha = .3;
+  ellipse(-5.2 * s, -34 * s, 1.7 * s, 1.1 * s, "#ff7a9c");
+  ellipse(5.2 * s, -34 * s, 1.7 * s, 1.1 * s, "#ff7a9c");
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+/* --- scenes --- */
+var SKIES = {
+  city:   ["#1b2340", "#3b4b7a", "#6b7fb5", "#9fb2d8"],
+  suburb: ["#243a5e", "#4c6d9c", "#8fa8cc", "#c9d8e8"],
+  park:   ["#2c4a3a", "#4e7a5c", "#8ab48c", "#c3dcc2"],
+  beach:  ["#2a4f7a", "#5b93c9", "#a9d2ef", "#ffe6c4"],
+  market: ["#3a2b4a", "#6b4a7a", "#b98fb0", "#f0d0c8"]
+};
+function drawSky(theme) {
+  var s = SKIES[theme] || SKIES.city;
+  var g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, s[0]); g.addColorStop(.42, s[1]); g.addColorStop(.74, s[2]); g.addColorStop(1, s[3]);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+function drawStars(t) {
+  for (var i = 0; i < 46; i++) {
+    var x = ((i * 97) % 1000) / 1000 * W, y = ((i * 53) % 400) / 400 * H * .45;
+    ctx.globalAlpha = .3 + .35 * Math.sin(t * .0018 + i);
+    ctx.fillStyle = "#fff"; ctx.fillRect(x, y, 1.7, 1.7);
+  }
+  ctx.globalAlpha = 1;
+}
+function drawWindow(x, y, w, h, night) {
+  ctx.fillStyle = "#fff"; rr(x - 4, y - 4, w + 8, h + 8, 8); ctx.fill();
+  var g = ctx.createLinearGradient(x, y, x, y + h);
+  if (night) { g.addColorStop(0, "#121a35"); g.addColorStop(1, "#2a3a63"); }
+  else { g.addColorStop(0, "#8fd0ff"); g.addColorStop(1, "#d7f0ff"); }
+  ctx.fillStyle = g; rr(x, y, w, h, 5); ctx.fill();
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x + w / 2, y); ctx.lineTo(x + w / 2, y + h);
+  ctx.moveTo(x, y + h / 2); ctx.lineTo(x + w, y + h / 2);
+  ctx.stroke();
+}
+function drawRoom(wall, floor) {
+  var horizon = H * .42;
+  ctx.fillStyle = wall; ctx.fillRect(0, 0, W, horizon);
+  var fg = ctx.createLinearGradient(0, horizon, 0, H);
+  fg.addColorStop(0, floor); fg.addColorStop(1, shade(floor, -.18));
+  ctx.fillStyle = fg; ctx.fillRect(0, horizon, W, H - horizon);
+  ctx.strokeStyle = "rgba(0,0,0,.07)"; ctx.lineWidth = 1;
+  for (var i = 1; i < 9; i++) {
+    var y = horizon + (H - horizon) * Math.pow(i / 9, 1.6);
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  for (var j = -4; j <= 4; j++) {
+    ctx.beginPath();
+    ctx.moveTo(W / 2 + j * W * .09, horizon);
+    ctx.lineTo(W / 2 + j * W * .30, H);
+    ctx.stroke();
+  }
+  ctx.fillStyle = shade(wall, -.12); ctx.fillRect(0, horizon - 14, W, 8);
+}
+function drawOutdoor(theme, t) {
+  drawSky(theme);
+  var hz = H * .42 + 20;
+  if (theme === "city" || theme === "market") drawStars(t);
+  if (theme === "city" || theme === "market") {
+    ellipse(W * .82, H * .12, 22, 22, "#fdf3d0");
+    ellipse(W * .84, H * .11, 20, 20, theme === "city" ? "#3b4b7a" : "#6b4a7a");
+  } else {
+    ellipse(W * .78, H * .13, 26, 26, theme === "beach" ? "#fff1c9" : "#fff8d8");
+    ctx.globalAlpha = .22; ellipse(W * .78, H * .13, 44, 44, "#fff"); ctx.globalAlpha = 1;
+  }
+  var far = theme === "beach" ? "#2a6b8a" : theme === "park" ? "#2f5a44" : "#2b3450";
+  if (theme === "city" || theme === "market") {
+    for (var i = 0; i < 16; i++) {
+      var bw = W / 16, bx = i * bw, bh = 40 + ((i * 37) % 110);
+      ctx.fillStyle = far; ctx.fillRect(bx, hz - bh, bw - 3, bh);
+      ctx.fillStyle = "rgba(255,220,140,.55)";
+      for (var r = 0; r < bh / 18 - 1; r++)
+        for (var c = 0; c < 3; c++)
+          if ((i + r + c) % 3) ctx.fillRect(bx + 6 + c * (bw / 4), hz - bh + 8 + r * 17, 4, 6);
+    }
+  } else if (theme === "beach") {
+    ctx.fillStyle = far; ctx.beginPath(); ctx.moveTo(0, hz);
+    for (var x = 0; x <= W; x += 20) ctx.lineTo(x, hz - 18 - Math.sin(x * .01) * 14);
+    ctx.lineTo(W, hz); ctx.closePath(); ctx.fill();
+  } else {
+    for (var k = 0; k < 3; k++) {
+      ctx.globalAlpha = .55 - k * .12; ctx.fillStyle = far;
+      ctx.beginPath(); ctx.moveTo(0, hz);
+      for (var xx = 0; xx <= W; xx += 24) ctx.lineTo(xx, hz - 30 - Math.sin(xx * .006 + k) * 34 - k * 16);
+      ctx.lineTo(W, hz); ctx.closePath(); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  var groundC = theme === "beach" ? "#f0d9a8" : theme === "park" ? "#5f9e6b" : theme === "market" ? "#b6a6c8" : "#7d879f";
+  var gg = ctx.createLinearGradient(0, hz, 0, H);
+  gg.addColorStop(0, groundC); gg.addColorStop(1, shade(groundC, -.22));
+  ctx.fillStyle = gg; ctx.fillRect(0, hz, W, H - hz);
+  if (theme === "beach") {
+    var sg = ctx.createLinearGradient(0, hz - 46, 0, hz + 4);
+    sg.addColorStop(0, "#4fb6d6"); sg.addColorStop(1, "#8fe0ef");
+    ctx.fillStyle = sg; ctx.fillRect(0, hz - 46, W, 50);
+    ctx.strokeStyle = "rgba(255,255,255,.6)"; ctx.lineWidth = 2;
+    for (var w = 0; w < 6; w++) {
+      var y = hz - 40 + w * 8;
+      ctx.beginPath();
+      for (var px = 0; px < W; px += 12) ctx.lineTo(px, y + Math.sin((px + t * .06) * .05 + w) * 2.4);
+      ctx.stroke();
+    }
+  }
+  if (theme === "city" || theme === "market") {
+    ctx.fillStyle = "rgba(255,255,255,.10)";
+    for (var s = 0; s < 10; s++) ctx.fillRect(0, hz + 8 + s * 26, W, 8);
+  }
+  if (theme === "park") {
+    for (var p = 0; p < 7; p++) {
+      var tx = (p + .5) * W / 7 + Math.sin(p) * 12, ty = hz + 18 + (p % 3) * 24;
+      ctx.fillStyle = "#2f5a3f"; ctx.fillRect(tx - 3, ty - 26, 6, 26);
+      ellipse(tx, ty - 32, 20, 16, "#3f7a52");
+      ellipse(tx - 8, ty - 28, 14, 11, "#4a8c5f");
+    }
+  }
+  if (theme === "suburb") {
+    var cols = ["#c98b9b", "#9bb8c9", "#c9b28b", "#a89bc9", "#8bc9a8"];
+    for (var h = 0; h < 5; h++) {
+      var hx = (h + .5) * W / 5, hy = hz + 6;
+      ctx.fillStyle = cols[h]; rr(hx - 52, hy - 74, 104, 74, 6); ctx.fill();
+      ctx.fillStyle = "#6b4a3a"; ctx.beginPath();
+      ctx.moveTo(hx - 60, hy - 74); ctx.lineTo(hx, hy - 104); ctx.lineTo(hx + 60, hy - 74);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(255,225,150,.9)";
+      rr(hx - 16, hy - 54, 20, 18, 3); ctx.fill();
+      rr(hx + 10, hy - 54, 20, 18, 3); ctx.fill();
+      ctx.fillStyle = "#5a3f2f"; rr(hx - 9, hy - 30, 18, 30, 2); ctx.fill();
+    }
+  }
+}
+
+/* --- furniture --- */
+function drawFurniture(it, x, y, s, t) {
+  var def = itemDef(it.id); if (!def) return;
+  ctx.save(); ctx.translate(x, y);
+  var col = def.c || "#ccc";
+  switch (def.kind) {
+    case "sofa":
+      shadow(0, 2, 40 * s, .18);
+      ctx.fillStyle = shade(col, -.12); rr(-40 * s, -26 * s, 80 * s, 26 * s, 8 * s); ctx.fill();
+      ctx.fillStyle = col; rr(-38 * s, -34 * s, 76 * s, 20 * s, 7 * s); ctx.fill();
+      ctx.fillStyle = shade(col, .1);
+      rr(-34 * s, -30 * s, 30 * s, 13 * s, 5 * s); ctx.fill();
+      rr(4 * s, -30 * s, 30 * s, 13 * s, 5 * s); ctx.fill();
+      break;
+    case "chair":
+      shadow(0, 2, 18 * s, .16);
+      ctx.fillStyle = shade(col, -.1); rr(-15 * s, -20 * s, 30 * s, 20 * s, 6 * s); ctx.fill();
+      ctx.fillStyle = col; rr(-14 * s, -38 * s, 28 * s, 22 * s, 6 * s); ctx.fill();
+      break;
+    case "table":
+      shadow(0, 2, 26 * s, .14);
+      ctx.fillStyle = shade(col, -.25); rr(-3 * s, -20 * s, 6 * s, 20 * s, 2 * s); ctx.fill();
+      ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(0, -22 * s, 26 * s, 9 * s, 0, 0, Math.PI * 2); ctx.fill();
+      break;
+    case "bed":
+      shadow(0, 2, 46 * s, .16);
+      ctx.fillStyle = "#8a6a4f"; rr(-44 * s, -20 * s, 88 * s, 20 * s, 6 * s); ctx.fill();
+      ctx.fillStyle = col; rr(-40 * s, -30 * s, 80 * s, 22 * s, 8 * s); ctx.fill();
+      ctx.fillStyle = "#fff"; rr(-38 * s, -40 * s, 26 * s, 14 * s, 6 * s); ctx.fill();
+      ctx.fillStyle = shade(col, -.15); rr(10 * s, -30 * s, 30 * s, 20 * s, 5 * s); ctx.fill();
+      break;
+    case "rug":
+      ctx.globalAlpha = .95; ellipse(0, 0, 52 * s, 17 * s, col);
+      ctx.globalAlpha = .5; ellipse(0, 0, 40 * s, 12 * s, shade(col, .25));
+      ctx.globalAlpha = 1;
+      break;
+    case "lamp":
+      shadow(0, 2, 12 * s, .14);
+      ctx.fillStyle = "#8a8296"; rr(-2 * s, -54 * s, 4 * s, 54 * s, 2 * s); ctx.fill();
+      ctx.fillStyle = col; ctx.beginPath();
+      ctx.moveTo(-14 * s, -54 * s); ctx.lineTo(14 * s, -54 * s); ctx.lineTo(9 * s, -70 * s); ctx.lineTo(-9 * s, -70 * s);
+      ctx.closePath(); ctx.fill();
+      if (it.on !== false) { ctx.globalAlpha = .35; ellipse(0, -56 * s, 24 * s, 14 * s, "#fff2b0"); ctx.globalAlpha = 1; }
+      break;
+    case "shelf":
+      shadow(0, 2, 24 * s, .16);
+      ctx.fillStyle = col; rr(-24 * s, -70 * s, 48 * s, 70 * s, 4 * s); ctx.fill();
+      for (var r = 0; r < 3; r++) {
+        ctx.fillStyle = shade(col, -.3); ctx.fillRect(-22 * s, -62 * s + r * 22 * s, 44 * s, 3 * s);
+        var bc = ["#ff5c8a", "#6fb8ff", "#3ecfa0", "#ffc247", "#8a5cff"];
+        for (var b = 0; b < 5; b++) {
+          ctx.fillStyle = bc[(b + r) % 5];
+          ctx.fillRect(-20 * s + b * 8 * s, -60 * s + r * 22 * s, 6 * s, 16 * s);
+        }
+      }
+      break;
+    case "tv":
+      shadow(0, 2, 32 * s, .16);
+      ctx.fillStyle = "#2a2540"; rr(-34 * s, -46 * s, 68 * s, 40 * s, 6 * s); ctx.fill();
+      var hue = (t * .05) % 360;
+      var tg = ctx.createLinearGradient(-30 * s, -44 * s, 30 * s, -10 * s);
+      tg.addColorStop(0, "hsl(" + hue + ",80%,60%)");
+      tg.addColorStop(1, "hsl(" + ((hue + 90) % 360) + ",80%,55%)");
+      ctx.fillStyle = tg; rr(-30 * s, -42 * s, 60 * s, 32 * s, 3 * s); ctx.fill();
+      ctx.fillStyle = "#2a2540"; rr(-10 * s, -8 * s, 20 * s, 6 * s, 2 * s); ctx.fill();
+      break;
+    case "fridge":
+      shadow(0, 2, 20 * s, .16);
+      ctx.fillStyle = col; rr(-20 * s, -74 * s, 40 * s, 74 * s, 6 * s); ctx.fill();
+      ctx.fillStyle = shade(col, -.18); ctx.fillRect(-20 * s, -46 * s, 40 * s, 3 * s);
+      ctx.fillStyle = "#9aa6b8"; rr(10 * s, -68 * s, 4 * s, 14 * s, 2 * s); ctx.fill();
+      break;
+    case "plant":
+    case "cactus":
+      shadow(0, 2, 14 * s, .14);
+      ctx.fillStyle = "#c98b53"; rr(-10 * s, -14 * s, 20 * s, 14 * s, 3 * s); ctx.fill();
+      ctx.fillStyle = col;
+      if (def.kind === "cactus") {
+        rr(-4 * s, -40 * s, 8 * s, 28 * s, 4 * s); ctx.fill();
+        rr(-10 * s, -32 * s, 6 * s, 10 * s, 3 * s); ctx.fill();
+        rr(4 * s, -36 * s, 6 * s, 12 * s, 3 * s); ctx.fill();
+      } else {
+        for (var l = 0; l < 5; l++) {
+          var a = -Math.PI / 2 + (l - 2) * .45;
+          ctx.save(); ctx.translate(0, -16 * s); ctx.rotate(a + Math.sin(t * .002) * .02);
+          ellipse(0, -14 * s, 5 * s, 16 * s, col);
+          ctx.restore();
+        }
+      }
+      break;
+    case "piano":
+      shadow(0, 2, 30 * s, .18);
+      ctx.fillStyle = col; rr(-34 * s, -56 * s, 68 * s, 56 * s, 5 * s); ctx.fill();
+      ctx.fillStyle = "#fff"; rr(-28 * s, -26 * s, 56 * s, 10 * s, 2 * s); ctx.fill();
+      ctx.fillStyle = "#1b1430";
+      for (var pk = 0; pk < 12; pk++) ctx.fillRect(-26 * s + pk * 4.6 * s, -26 * s, 2 * s, 6 * s);
+      break;
+    case "desk":
+      shadow(0, 2, 30 * s, .16);
+      ctx.fillStyle = shade(col, -.2);
+      rr(-30 * s, -24 * s, 5 * s, 24 * s, 2 * s); ctx.fill();
+      rr(25 * s, -24 * s, 5 * s, 24 * s, 2 * s); ctx.fill();
+      ctx.fillStyle = col; rr(-32 * s, -30 * s, 64 * s, 8 * s, 3 * s); ctx.fill();
+      ctx.fillStyle = "#2a2540"; rr(-14 * s, -52 * s, 28 * s, 20 * s, 3 * s); ctx.fill();
+      ctx.fillStyle = "#8fd3ff"; rr(-12 * s, -50 * s, 24 * s, 16 * s, 2 * s); ctx.fill();
+      break;
+    case "beanbag":
+      shadow(0, 2, 22 * s, .16);
+      ellipse(0, -12 * s, 22 * s, 14 * s, col);
+      ellipse(0, -16 * s, 16 * s, 10 * s, shade(col, .12));
+      break;
+    case "fire":
+      shadow(0, 2, 30 * s, .16);
+      ctx.fillStyle = col; rr(-30 * s, -52 * s, 60 * s, 52 * s, 5 * s); ctx.fill();
+      ctx.fillStyle = "#2a1a12"; rr(-20 * s, -40 * s, 40 * s, 30 * s, 4 * s); ctx.fill();
+      var fh = 14 * s + Math.sin(t * .01) * 3 * s;
+      ctx.fillStyle = "#ff8a3c"; ctx.beginPath();
+      ctx.moveTo(-10 * s, -12 * s); ctx.quadraticCurveTo(0, -12 * s - fh, 10 * s, -12 * s); ctx.fill();
+      ctx.fillStyle = "#ffd166"; ctx.beginPath();
+      ctx.moveTo(-5 * s, -12 * s); ctx.quadraticCurveTo(0, -12 * s - fh * .6, 5 * s, -12 * s); ctx.fill();
+      break;
+    case "pool":
+      shadow(0, 2, 36 * s, .18);
+      ctx.fillStyle = col; rr(-38 * s, -32 * s, 76 * s, 32 * s, 6 * s); ctx.fill();
+      ctx.fillStyle = "#1f6b45"; rr(-34 * s, -29 * s, 68 * s, 26 * s, 4 * s); ctx.fill();
+      ellipse(-18 * s, -16 * s, 4 * s, 4 * s, "#ff5c8a");
+      ellipse(18 * s, -16 * s, 4 * s, 4 * s, "#ffc247");
+      ellipse(0, -16 * s, 4 * s, 4 * s, "#fff");
+      break;
+    case "tub":
+      shadow(0, 2, 34 * s, .16);
+      ctx.fillStyle = "#e8f4fa"; rr(-34 * s, -30 * s, 68 * s, 30 * s, 14 * s); ctx.fill();
+      ctx.fillStyle = col; rr(-30 * s, -27 * s, 60 * s, 20 * s, 10 * s); ctx.fill();
+      ctx.globalAlpha = .5;
+      for (var st = 0; st < 3; st++) ellipse(-10 * s + st * 10 * s, -34 * s - st * 8 * s + Math.sin(t * .003 + st) * 3, 7 * s, 4 * s, "#fff");
+      ctx.globalAlpha = 1;
+      break;
+    case "art":
+    case "poster":
+      ctx.fillStyle = "#fff"; rr(-20 * s, -30 * s, 40 * s, 30 * s, 3 * s); ctx.fill();
+      ctx.fillStyle = col; rr(-16 * s, -26 * s, 32 * s, 22 * s, 2 * s); ctx.fill();
+      ellipse(-4 * s, -18 * s, 6 * s, 6 * s, "rgba(255,255,255,.6)");
+      break;
+    case "clock":
+      ellipse(0, -16 * s, 13 * s, 13 * s, "#fff");
+      ctx.strokeStyle = "#3a3357"; ctx.lineWidth = 2 * s;
+      ctx.beginPath(); ctx.arc(0, -16 * s, 13 * s, 0, Math.PI * 2); ctx.stroke();
+      var ca = t * .001;
+      ctx.beginPath(); ctx.moveTo(0, -16 * s); ctx.lineTo(Math.cos(ca) * 8 * s, -16 * s + Math.sin(ca) * 8 * s); ctx.stroke();
+      break;
+    case "balloon":
+      var bcols = ["#ff7aa8", "#ffc247", "#6fb8ff", "#3ecfa0", "#8a5cff"];
+      for (var bl = 0; bl < 5; bl++) {
+        var bx2 = (bl - 2) * 9 * s, by2 = -60 * s + Math.sin(t * .002 + bl) * 4 * s;
+        ctx.strokeStyle = "rgba(80,70,110,.5)"; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(bx2, by2 + 12 * s); ctx.stroke();
+        ellipse(bx2, by2, 8 * s, 10 * s, bcols[bl]);
+      }
+      break;
+    case "gnome":
+      shadow(0, 2, 10 * s, .14);
+      ctx.fillStyle = "#3a6fb0"; rr(-9 * s, -20 * s, 18 * s, 20 * s, 5 * s); ctx.fill();
+      ellipse(0, -24 * s, 8 * s, 8 * s, "#f6d3b3");
+      ctx.fillStyle = "#fff"; ctx.beginPath();
+      ctx.moveTo(-4 * s, -24 * s); ctx.quadraticCurveTo(0, -18 * s, 4 * s, -24 * s); ctx.fill();
+      ctx.fillStyle = "#e0326b"; ctx.beginPath();
+      ctx.moveTo(-9 * s, -28 * s); ctx.lineTo(0, -44 * s); ctx.lineTo(9 * s, -28 * s); ctx.closePath(); ctx.fill();
+      break;
+    case "neon":
+      var label = (S.player.name || "YOU").toUpperCase().slice(0, 8);
+      ctx.font = "700 " + Math.round(20 * s) + "px Fredoka, sans-serif";
+      ctx.textAlign = "center";
+      ctx.shadowColor = col; ctx.shadowBlur = 18; ctx.fillStyle = col;
+      ctx.fillText(label, 0, -20 * s);
+      ctx.shadowBlur = 0; ctx.fillStyle = "#fff";
+      ctx.fillText(label, 0, -20 * s);
+      break;
+  }
+  ctx.restore();
+}
+
+function drawCar(def, x, y, s) {
+  var body = def.car.body, roof = def.car.roof;
+  ctx.save(); ctx.translate(x, y);
+  shadow(0, 4, 40 * s, .22);
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.moveTo(-40 * s, 0); ctx.lineTo(-38 * s, -14 * s); ctx.lineTo(-16 * s, -16 * s);
+  ctx.lineTo(-6 * s, -30 * s); ctx.lineTo(18 * s, -30 * s); ctx.lineTo(30 * s, -16 * s);
+  ctx.lineTo(40 * s, -12 * s); ctx.lineTo(40 * s, 0);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = roof; rr(-4 * s, -28 * s, 22 * s, 10 * s, 3 * s); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.55)";
+  rr(-2 * s, -26 * s, 9 * s, 7 * s, 2 * s); ctx.fill();
+  rr(9 * s, -26 * s, 8 * s, 7 * s, 2 * s); ctx.fill();
+  ellipse(-24 * s, 0, 8 * s, 8 * s, "#241d38");
+  ellipse(26 * s, 0, 8 * s, 8 * s, "#241d38");
+  ellipse(-24 * s, 0, 3.4 * s, 3.4 * s, "#cfc8dd");
+  ellipse(26 * s, 0, 3.4 * s, 3.4 * s, "#cfc8dd");
+  ellipse(39 * s, -9 * s, 2.6 * s, 2 * s, "#fff3c4");
+  ctx.restore();
+}
+
+function burst(x, y, color, n) {
+  if (n === undefined) n = 14;
+  for (var i = 0; i < n; i++) {
+    particles.push({ x: x, y: y, vx: rnd(-.0016, .0016), vy: rnd(-.0035, -.0006), life: 1, color: color, size: rnd(1.6, 3.6) });
+  }
+}
+
+/* --- main loop --- */
+function draw(t) {
+  var dt = Math.min(48, t - lastT); lastT = t;
+  if (!W || !H) resize();
+  var place = PLACES[S.place] || PLACES.downtown;
+  var wall = S.walls[S.place] || "#efe6ff";
+  var floor = S.floors[S.place] || "#c89b6a";
+
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  if (camZoom !== 1) {
+    ctx.translate(W / 2, H / 2); ctx.scale(camZoom, camZoom); ctx.translate(-W / 2, -H / 2);
+  }
+
+  if (place.kind === "indoor") {
+    drawRoom(wall, floor);
+    if (place.theme === "home") drawWindow(W * .08, H * .10, W * .16, H * .18, false);
+    if (place.theme === "cafe") drawWindow(W * .70, H * .10, W * .20, H * .20, false);
+    if (place.theme === "club") {
+      ctx.globalAlpha = .45;
+      for (var i = 0; i < 4; i++) {
+        var hue = (t * .06 + i * 90) % 360;
+        var g = ctx.createRadialGradient(W * (.2 + i * .2), H * .1, 10, W * (.2 + i * .2), H * .1, W * .3);
+        g.addColorStop(0, "hsla(" + hue + ",90%,65%,.55)");
+        g.addColorStop(1, "transparent");
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      }
+      ctx.globalAlpha = 1;
+      ellipse(W * .5, H * .16, 34, 34, "#fff6d0");
+      ctx.globalAlpha = .3; ellipse(W * .5, H * .16, 60, 60, "#fff"); ctx.globalAlpha = 1;
+    }
+    if (place.theme === "bank") {
+      ctx.fillStyle = "#d8cff0";
+      for (var b = 0; b < 5; b++) ctx.fillRect(W * .1 + b * W * .17, H * .12, W * .1, H * .22);
+      ctx.fillStyle = "#b9aee0";
+      for (var b2 = 0; b2 < 5; b2++) ctx.fillRect(W * .1 + b2 * W * .17, H * .34, W * .1, 8);
+    }
+    if (place.theme === "garage") {
+      ctx.fillStyle = "rgba(0,0,0,.30)"; ctx.fillRect(0, 0, W, H * .42);
+      ctx.strokeStyle = "rgba(255,255,255,.07)"; ctx.lineWidth = 2;
+      for (var l = 0; l < 14; l++) {
+        ctx.beginPath();
+        ctx.moveTo(l * W / 13, H * .42);
+        ctx.lineTo(W * .5 + (l - 6.5) * W * .16, H);
+        ctx.stroke();
+      }
+    }
+  } else {
+    drawOutdoor(place.theme, t);
+  }
+
+  var k = W / 900;
+  var list = [];
+  (S.placed[S.place] || []).forEach(function (it) { list.push({ t: "item", y: it.y, it: it }); });
+  npcs.forEach(function (n) { list.push({ t: "npc", y: n.y, n: n }); });
+  list.push({ t: "player", y: player.y });
+  list.sort(function (a, b) { return a.y - b.y; });
+
+  for (var q = 0; q < list.length; q++) {
+    var o = list[q];
+    if (o.t === "item") {
+      drawFurniture(o.it, o.it.x * W, o.it.y * H, (o.it.s || 1) * k, t);
+    } else if (o.t === "npc") {
+      var n = o.n;
+      drawPerson(n.x * W, n.y * H, k * 1.05, n, { walk: n.walk, action: n.action, actionT: n.actionT });
+      ctx.font = "800 " + Math.round(11 * k) + "px Nunito, sans-serif";
+      ctx.textAlign = "center"; ctx.fillStyle = "rgba(27,20,48,.55)";
+      ctx.fillText(n.name, n.x * W, n.y * H + 12 * k);
+    } else {
+      var outfit = null;
+      for (var oi = 0; oi < OUTFITS.length; oi++) if (OUTFITS[oi].id === S.outfit) outfit = OUTFITS[oi];
+      drawPerson(player.x * W, player.y * H, k * 1.15,
+        { skin: S.player.skin, hair: S.player.hair, shirt: S.player.shirt },
+        { style: S.outfit, shirt: outfit ? outfit.c : S.player.shirt, walk: player.walk, action: player.action, actionT: player.actionT });
+      ctx.font = "900 " + Math.round(11.5 * k) + "px Nunito, sans-serif";
+      ctx.textAlign = "center"; ctx.fillStyle = "rgba(27,20,48,.78)";
+      ctx.fillText(S.player.name, player.x * W, player.y * H + 12 * k);
+      if (player.action === "sleep") {
+        ctx.font = Math.round(16 * k) + "px serif";
+        ctx.fillText("💤", player.x * W + 16 * k, player.y * H - 50 * k + Math.sin(t * .004) * 3);
+      }
+    }
+  }
+
+  var car = null;
+  for (var ci = 0; ci < S.cars.length; ci++) if (S.cars[ci].id === S.activeCar) car = S.cars[ci];
+  if (car) {
+    var cdef = itemDef(car.itemId);
+    var cp = (car.park && car.park[S.place]) || { x: .64, y: .87 };
+    if (cdef) drawCar(cdef, cp.x * W, cp.y * H, k * 1.15);
+  }
+
+  for (var pi = 0; pi < particles.length; pi++) {
+    var p = particles[pi];
+    ctx.globalAlpha = clamp(p.life, 0, 1);
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x * W, p.y * H, p.size * k, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  if (editMode && editGhost) {
+    ctx.globalAlpha = .82;
+    drawFurniture(editGhost, editGhost.x * W, editGhost.y * H, (editGhost.s || 1) * k, t);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = "rgba(138,92,255,.7)"; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
+    ctx.beginPath(); ctx.ellipse(editGhost.x * W, editGhost.y * H, 34 * k, 12 * k, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  if (camZoom !== 1) ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (photoMode) {
+    var vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .25, W / 2, H / 2, Math.max(W, H) * .72);
+    vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.35)");
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  }
+
+  updateParticles(dt);
+  updateActors(dt);
+  updateSpeech();
+  requestAnimationFrame(draw);
+}
+
+/* a background tab pauses rAF; restart the loop when the page comes back */
+document.addEventListener("visibilitychange", function () {
+  if (!document.hidden && !loopRunning && S.started) { loopRunning = true; lastT = performance.now(); requestAnimationFrame(draw); }
+});
+
+function updateParticles(dt) {
+  for (var i = particles.length - 1; i >= 0; i--) {
+    var p = particles[i];
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += .000012 * dt; p.life -= .0018 * dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+}
+
+function updateActors(dt) {
+  if (player.action) {
+    player.actionT += dt;
+    var dur = player.action === "wave" ? 1400 : player.action === "dance" ? 4000 : Infinity;
+    if (player.actionT > dur) { player.action = null; player.actionT = 0; }
+  }
+  var dx = player.tx - player.x, dy = player.ty - player.y;
+  var d = Math.sqrt(dx * dx + dy * dy);
+  if (d > .003) {
+    var step = Math.min(d, player.speed * dt);
+    player.x += dx / d * step;
+    player.y += dy / d * step;
+    player.walk += dt * .013;
+    player.moving = true;
+    if (Math.random() < .10) sfx("step");
+  } else {
+    player.moving = false; player.walk = 0;
+  }
+
+  var p = PLACES[S.place];
+  for (var i = 0; i < npcs.length; i++) {
+    var n = npcs[i];
+    n.chatT -= dt;
+    if (n.chatT <= 0) {
+      n.chatT = rnd(14000, 40000);
+      if (Math.random() < .35) say(n.name, pick(CHATTER), n.x, n.y - .1);
+    }
+    if (n.action) {
+      n.actionT += dt;
+      if (n.actionT > 3000) { n.action = null; n.actionT = 0; }
+      continue;
+    }
+    n.wait -= dt;
+    if (!n.moving && n.wait <= 0) {
+      n.tx = rnd(p.wx[0], p.wx[1]); n.ty = rnd(.46, .86); n.moving = true;
+    }
+    if (n.moving) {
+      var ndx = n.tx - n.x, ndy = n.ty - n.y;
+      var nd = Math.sqrt(ndx * ndx + ndy * ndy);
+      if (nd < .006) { n.moving = false; n.wait = rnd(1500, 7000); n.walk = 0; }
+      else {
+        var st = Math.min(nd, .00022 * dt);
+        n.x += ndx / nd * st;
+        n.y += ndy / nd * st;
+        n.walk += dt * .011;
+      }
+    }
+  }
+}
+
+function updateSpeech() {
+  var el = $("#speechBox");
+  if (speech && now() < speech.until) {
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "speech"; el.id = "speechBox";
+      stage.parentElement.appendChild(el);
+    }
+    el.innerHTML = '<span class="who">' + esc(speech.who) + "</span>" + esc(speech.text);
+    el.style.left = (clamp(speech.x, .12, .88) * 100) + "%";
+    el.style.top = (clamp(speech.y, .14, .9) * 100) + "%";
+    el.style.opacity = "1";
+  } else if (el) {
+    el.style.opacity = "0";
+    speech = null;
+    setTimeout(function () { var e = $("#speechBox"); if (e) e.remove(); }, 220);
+  }
+}
+function say(who, text, x, y) {
+  speech = { who: who, text: text, x: x, y: y, until: now() + 4200 };
+}
+
+/* ---------------- CLICKING ---------------- */
+function stagePos(e) {
+  var r = stage.getBoundingClientRect();
+  var cx = e.clientX - r.left, cy = e.clientY - r.top;
+  var wx = camZoom === 1 ? cx : (cx - W / 2) / camZoom + W / 2;
+  var wy = camZoom === 1 ? cy : (cy - H / 2) / camZoom + H / 2;
+  return { x: wx / W, y: wy / H };
+}
+
+stage.addEventListener("pointerdown", function (e) {
+  if (e.button !== 0 && e.pointerType === "mouse") return;
+  try { stage.focus({ preventScroll: true }); } catch (err) {}
+  var p = stagePos(e);
+  var k = W / 900;
+
+  if (editMode) {
+    if (!Array.isArray(S.placed[S.place])) S.placed[S.place] = [];
+    var placed0 = S.placed[S.place];
+    if (editGhost) {
+      placed0.push({ id: editGhost.id, x: editGhost.x, y: editGhost.y, s: editGhost.s || 1, on: editGhost.on, uid: "p" + now() });
+      editGhost = null; save(); sfx("pop"); toast("Placed ✓");
+      return;
+    }
+    for (var i = 0; i < placed0.length; i++) {
+      var it = placed0[i];
+      if (Math.hypot((it.x - p.x) * W, (it.y - p.y) * H) < 46 * k) {
+        S.placed[S.place].splice(i, 1);
+        editGhost = it; save(); sfx("click"); toast("Picked up — click to drop");
+        return;
+      }
+    }
+    if (p.y < .40 && PLACES[S.place].kind === "indoor") return;
+    player.tx = clamp(p.x, .05, .95);
+    player.ty = clamp(p.y, .43, .95);
+    player.action = null; player.actionT = 0;
+    return;
+  }
+
+  /* 1) people first */
+  var best = null, bestD = Infinity;
+  for (var n = 0; n < npcs.length; n++) {
+    var d = Math.hypot((npcs[n].x - p.x) * W, (npcs[n].y - .03 - p.y) * H);
+    if (d < 34 * k && d < bestD) { best = npcs[n]; bestD = d; }
+  }
+  if (best) { talkTo(best); return; }
+
+  /* 2) objects */
+  var placed = S.placed[S.place] || [];
+  var obj = null, objD = Infinity;
+  for (var j = 0; j < placed.length; j++) {
+    var dd = Math.hypot((placed[j].x - p.x) * W, (placed[j].y - .02 - p.y) * H);
+    if (dd < 40 * k && dd < objD) { obj = placed[j]; objD = dd; }
+  }
+  if (obj) { interactWith(obj); return; }
+
+  var car = null;
+  for (var ci = 0; ci < S.cars.length; ci++) if (S.cars[ci].id === S.activeCar) car = S.cars[ci];
+  if (car) {
+    var cp = car.park && car.park[S.place];
+    if (cp && Math.hypot((cp.x - p.x) * W, (cp.y - .03 - p.y) * H) < 52 * k) { drive(); return; }
+  }
+
+  /* 3) walk */
+  var indoor = PLACES[S.place].kind === "indoor";
+  player.tx = clamp(p.x, .05, .95);
+  player.ty = clamp(p.y, indoor ? .45 : .44, .95);
+  player.action = null; player.actionT = 0;
+  sfx("click");
+});
+
+/* keyboard walking: arrows / WASD nudge your character */
+document.addEventListener("keydown", function (e) {
+  if (!S.started || editMode) return;
+  var tag = (e.target && e.target.tagName) || "";
+  if (tag === "INPUT" || tag === "TEXTAREA") return;
+  var step = e.shiftKey ? .06 : .025;
+  var moved = true;
+  if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") player.tx = clamp(player.tx - step, .05, .95);
+  else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") player.tx = clamp(player.tx + step, .05, .95);
+  else if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") player.ty = clamp(player.ty - step, PLACES[S.place].kind === "indoor" ? .45 : .44, .95);
+  else if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") player.ty = clamp(player.ty + step, .44, .95);
+  else moved = false;
+  if (moved) {
+    e.preventDefault();
+    player.action = null; player.actionT = 0;
+    if (!loopRunning) { loopRunning = true; lastT = performance.now(); requestAnimationFrame(draw); }
+  }
+});
+
+/* ---------------- TOAST ---------------- */
+function toast(msg) {
+  var host = $("#toasts"); if (!host) return;
+  var el = document.createElement("div");
+  el.className = "toast"; el.textContent = msg;
+  host.appendChild(el);
+  while (host.children.length > 3) host.removeChild(host.firstChild);
+  setTimeout(function () {
+    el.style.transition = "opacity .3s, transform .3s";
+    el.style.opacity = "0"; el.style.transform = "translateY(-6px)";
+  }, 2100);
+  setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 2500);
+}
+
+/* ---------------- INTERACTIONS ---------------- */
+function interactWith(it) {
+  var def = itemDef(it.id); if (!def) return;
+  switch (def.kind) {
+    case "bed": sleepAction(it); break;
+    case "sofa": case "chair": case "beanbag": sitOn(it); break;
+    case "tv": say(S.player.name, "Watching something good 📺", player.x, player.y - .12); addXP(2); sfx("click"); break;
+    case "fridge": case "tub": eat(def); break;
+    case "table": say(S.player.name, "Nice table.", player.x, player.y - .12); sfx("click"); break;
+    case "shelf": addXP(5); say(S.player.name, "Learned something new 📚 +5 XP", player.x, player.y - .12); sfx("pop"); break;
+    case "piano": addXP(4); say(S.player.name, "🎵 plink plonk 🎵 +4 XP", player.x, player.y - .12); sfx("coin"); break;
+    case "pool": addXP(6); say(S.player.name, "Nice shot! 🎱 +6 XP", player.x, player.y - .12); sfx("pop"); break;
+    case "desk": work(); break;
+    case "fire": say(S.player.name, "Warm 🔥", player.x, player.y - .12); burst(it.x, it.y - .06, "#ffb347", 8); sfx("pop"); break;
+    case "lamp":
+      it.on = (it.on === false) ? true : false;
+      save(); sfx("click"); toast(it.on === false ? "Lamp off" : "Lamp on");
+      break;
+    default: say(S.player.name, def.desc, player.x, player.y - .12); sfx("click");
+  }
+}
+function sitOn(it) {
+  player.tx = it.x; player.ty = it.y + .03;
+  player.action = "sit"; player.actionT = 0;
+  say(S.player.name, "Ahh, comfy.", it.x, it.y - .12);
+  sfx("pop");
+}
+function sleepAction(it) {
+  if (it) { player.tx = it.x; player.ty = it.y + .03; }
+  player.action = "sleep"; player.actionT = 0;
+  say(S.player.name, "Sleeping… 💤", player.x, player.y - .12);
+  S.energy = 100; updateHud(); save(); sfx("level");
+  toast("Energy restored ⚡");
+}
+function eat(def) {
+  if (S.energy >= 100) { toast("Not hungry right now"); return; }
+  S.energy = clamp(S.energy + 25, 0, 100);
+  updateHud(); save();
+  say(S.player.name, def.kind === "tub" ? "So relaxing 🛁" : "Yum 🍪", player.x, player.y - .12);
+  burst(player.x, player.y - .1, "#3ecfa0", 10);
+  sfx("pop");
+}
+function work() {
+  if (S.energy < 15) { toast("Too tired — eat or sleep first"); sfx("error"); return; }
+  S.energy -= 15; S.stats.shifts++;
+  var pay = 120 + levelOf(S.xp).lv * 12;
+  S.coins += pay;
+  addXP(10); updateHud(); save();
+  toast("Worked a shift: +" + pay + " coins");
+  sfx("coin"); qTick("coins2k");
+}
+function talkTo(n) {
+  n.action = "wave"; n.actionT = 0;
+  say(n.name, pick(REPLIES), n.x, n.y - .1);
+  say(S.player.name, "Hi " + n.name + "!", player.x, player.y - .12);
+  addXP(2); S.stats.waves++; qTick("wave5"); sfx("pop");
+  player.tx = clamp(n.x + .06, .05, .95); player.ty = n.y;
+}
+function wave() {
+  player.action = "wave"; player.actionT = 0;
+  S.stats.waves++; qTick("wave5");
+  say(S.player.name, pick(["Hey everyone! 👋", "Hi hi!", "Hello town!", "👋👋"]), player.x, player.y - .12);
+  npcs.slice(0, 3).forEach(function (n, i) {
+    setTimeout(function () {
+      n.action = "wave"; n.actionT = 0;
+      say(n.name, pick(["👋", "hey!", "hi there!", "hello!"]), n.x, n.y - .1);
+    }, 260 * (i + 1));
+  });
+  sfx("pop"); addXP(3); burst(player.x, player.y - .1, "#8a5cff", 8);
+}
+function dance() {
+  player.action = "dance"; player.actionT = 0;
+  S.stats.dances++; qTick("dance1");
+  say(S.player.name, pick(["🕺", "💃", "Feeling the beat!", "Dance party!"]), player.x, player.y - .12);
+  npcs.slice(0, 2).forEach(function (n, i) {
+    setTimeout(function () { n.action = "dance"; n.actionT = 0; }, 300 * i);
+  });
+  addXP(4); sfx("coin");
+}
+function sitAction() {
+  var placed = S.placed[S.place] || [];
+  var seat = null;
+  for (var i = 0; i < placed.length; i++) {
+    var d = itemDef(placed[i].id);
+    if (d && (d.kind === "sofa" || d.kind === "chair" || d.kind === "beanbag")) { seat = placed[i]; break; }
+  }
+  if (seat) sitOn(seat);
+  else {
+    player.action = "sit"; player.actionT = 0;
+    say(S.player.name, "Sitting on the floor, sure.", player.x, player.y - .12);
+    sfx("pop");
+  }
+}
+function sleepButton() {
+  var placed = S.placed[S.place] || [];
+  var bed = null;
+  for (var i = 0; i < placed.length; i++) { var d = itemDef(placed[i].id); if (d && d.kind === "bed") { bed = placed[i]; break; } }
+  if (bed) sleepAction(bed);
+  else { toast("No bed here — buy one or go home 🛏️"); openSheet("shop", "furniture"); }
+}
+function drive() {
+  var car = null;
+  for (var i = 0; i < S.cars.length; i++) if (S.cars[i].id === S.activeCar) car = S.cars[i];
+  if (!car) { openSheet("dealer"); toast("You need a car first 🚗"); return; }
+  S.stats.drives++; qTick("drive1");
+  say(S.player.name, pick(["Vroom! 🏎️", "Off for a drive!", "Beep beep!"]), player.x, player.y - .12);
+  burst(player.x, player.y - .06, "#6fb8ff", 16);
+  sfx("drive"); addXP(6);
+  var options = PLACE_ORDER.filter(function (p) { return p !== S.place; });
+  var next = pick(options);
+  toast("Driving to " + PLACES[next].name + "…");
+  setTimeout(function () { goTo(next); }, 850);
+}
+
+/* ---------------- NAV ---------------- */
+function goTo(place) {
+  if (!PLACES[place]) return;
+  S.place = place;
+  var p = PLACES[place];
+  player.x = player.tx = (p.wx[0] + p.wx[1]) / 2;
+  player.y = player.ty = .80;
+  player.action = null; player.actionT = 0;
+  makeNPCs(place);
+  $("#locName").textContent = p.name;
+  $$("[data-go]").forEach(function (b) { b.classList.toggle("active", b.dataset.go === place); });
+  var car = null;
+  for (var i = 0; i < S.cars.length; i++) if (S.cars[i].id === S.activeCar) car = S.cars[i];
+  if (car) {
+    car.park = car.park || {};
+    if (!car.park[place]) car.park[place] = { x: .64, y: .87 };
+  }
+  S.stats.visits++;
+  if (!S.flags["visited_" + place]) {
+    S.flags["visited_" + place] = 1;
+    addXP(8);
+    toast("First visit to " + p.name + "! +8 XP");
+  }
+  qTick("visit3");
+  renderPeople(); save(); sfx("click");
+}
+
+/* ---------------- HUD ---------------- */
+function updateHud() {
+  $("#coinCount").textContent = fmt(S.coins);
+  $("#gemCount").textContent = fmt(S.gems);
+  var L = levelOf(S.xp);
+  $("#chipLevel").textContent = "Lv " + L.lv;
+  $("#chipName").textContent = S.player.name;
+  $("#chipFace").textContent = (S.player.name || "Y")[0].toUpperCase();
+  $("#chipFace").style.background = "linear-gradient(150deg, " + S.player.shirt + ", " + shade(S.player.shirt, -.25) + ")";
+  $("#chipXp").style.width = Math.round(L.into / L.need * 100) + "%";
+}
+function renderQuestMini() {
+  rollDay();
+  var host = $("#questMini"); if (!host) return;
+  host.innerHTML = QUESTS.slice(0, 4).map(function (q) {
+    var cur = clamp(qProg(q.id), 0, q.goal), done = cur >= q.goal;
+    return '<div class="quest ' + (done ? "done" : "") + '">' +
+      '<div class="qt"><span>' + (done ? "✅ " : "") + esc(q.t) + "</span><span>" + cur + "/" + q.goal + "</span></div>" +
+      '<div class="qs">' + esc(q.s) + "</div>" +
+      '<div class="prog"><i style="width:' + (cur / q.goal * 100) + '%"></i></div>' +
+      '<div class="rw">+' + q.coins + " coins · +" + q.gems + "◆</div></div>";
+  }).join("");
+}
+function renderPeople() {
+  var box = $("#peopleList"); if (!box) return;
+  var near = npcs.slice(0, 6);
+  if (!near.length) { box.innerHTML = '<div class="empty" style="padding:8px">Nobody here right now.</div>'; return; }
+  box.innerHTML = near.map(function (n) {
+    return '<button class="person" data-npc="' + n.id + '">' +
+      '<span class="av" style="background:' + n.shirt + '">' + esc(n.name[0]) + "</span>" +
+      "<span><span class=\"nm\">" + esc(n.name) + '</span><span class="st">in ' + esc(PLACES[S.place].name) + "</span></span>" +
+      '<span class="go">Say hi</span></button>';
+  }).join("");
+  $$("[data-npc]", box).forEach(function (el) {
+    el.onclick = function () {
+      var id = el.dataset.npc;
+      for (var i = 0; i < npcs.length; i++) if (npcs[i].id === id) { talkTo(npcs[i]); break; }
+    };
+  });
+}
+
+/* ---------------- CHAT ---------------- */
+function chatLine(who, text, sys) {
+  var log = $("#chatLog");
+  var d = document.createElement("div");
+  d.className = "msg" + (sys ? " sys" : "");
+  if (sys) d.textContent = text;
+  else d.innerHTML = '<b style="color:' + (who === S.player.name ? "#8a5cff" : "#e0326b") + '">' + esc(who) + ":</b> " + esc(text);
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+  while (log.children.length > 120) log.removeChild(log.firstChild);
+}
+$("#chatForm").addEventListener("submit", function (e) {
+  e.preventDefault();
+  var inp = $("#chatInput"), v = inp.value.trim();
+  if (!v) return;
+  inp.value = "";
+  chatLine(S.player.name, v);
+  say(S.player.name, v, player.x, player.y - .12);
+  S.stats.chats++; qTick("chat3"); addXP(2);
+  var responders = npcs.slice().sort(function () { return Math.random() - .5; }).slice(0, 2);
+  responders.forEach(function (n, i) {
+    setTimeout(function () {
+      var r = pick(REPLIES);
+      chatLine(n.name, r);
+      say(n.name, r, n.x, n.y - .1);
+      n.action = "wave"; n.actionT = 0;
+    }, 900 + i * 1500);
+  });
+});
+
+/* ---------------- SHEETS ---------------- */
+var sheet = $("#sheet"), scrim = $("#scrim");
+var sheetKind = null;
+
+var SHEET_META = {
+  shop: ["Shop", "Furniture, decor, wallpaper & floors"],
+  dealer: ["Car lot", "Buy a car, then park it anywhere"],
+  closet: ["Closet", "Change your look"],
+  map: ["Town map", "Walk anywhere"],
+  friends: ["People", "Say hi for XP"],
+  quests: ["Daily quests", "Resets each day"],
+  bank: ["Bank", "Coins, gems and your daily bonus"],
+  profile: ["Your profile", "Everything you've done"],
+  decorate: ["Decorate", "Click the room to place · click an item to pick it up"]
+};
+function openSheet(kind, arg) {
+  sheetKind = kind;
+  $("#sheetTabs").hidden = true;
+  $("#sheetTabs").innerHTML = "";
+  var meta = SHEET_META[kind] || ["", ""];
+  $("#sheetTitle").textContent = meta[0];
+  $("#sheetSub").textContent = meta[1];
+  $("#sheetBody").innerHTML = "";
+  if (kind === "shop") buildShop(arg || "furniture");
+  else if (kind === "dealer") buildDealer();
+  else if (kind === "closet") buildCloset();
+  else if (kind === "map") buildMap();
+  else if (kind === "friends") buildFriends();
+  else if (kind === "quests") buildQuests();
+  else if (kind === "bank") buildBank();
+  else if (kind === "profile") buildProfile();
+  else if (kind === "decorate") buildDecorate();
+  sheet.classList.add("show");
+  scrim.classList.add("show");
+  sfx("click");
+}
+function closeSheet() {
+  sheet.classList.remove("show");
+  scrim.classList.remove("show");
+  if (sheetKind === "decorate") {
+    editMode = false; editGhost = null;
+    $("#btnDecorate").classList.remove("on");
+  }
+  sheetKind = null;
+}
+$("#sheetClose").onclick = closeSheet;
+scrim.onclick = closeSheet;
+document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSheet(); });
+
+function money(n) {
+  return '<span class="price"><span style="display:inline-block;width:13px;height:13px;border-radius:50%;background:linear-gradient(160deg,#ffd977,#f0a613);box-shadow:inset 0 0 0 1.5px #ffe9b0"></span>' + fmt(n) + "</span>";
+}
+function wireBuy() {
+  $$("[data-buy]", $("#sheetBody")).forEach(function (btn) {
+    btn.onclick = function () {
+      var it = itemDef(btn.dataset.buy);
+      if (!it) return;
+      if (S.owned.indexOf(it.id) >= 0 || S.cars.some(function (c) { return c.itemId === it.id; })) { toast("You already own that"); return; }
+      if (S.coins < it.price) { toast("Not enough coins"); sfx("error"); return; }
+      S.coins -= it.price; S.stats.purchases++;
+      if (it.cat === "car") {
+        var id = "c" + now();
+        S.cars.push({ id: id, itemId: it.id, park: {} });
+        S.activeCar = id;
+        toast("Bought the " + it.n + "! It's parked outside 🚗");
+      } else {
+        S.owned.push(it.id);
+        toast("Bought " + it.n + "!");
+      }
+      addXP(Math.max(4, Math.round(it.price / 25)));
+      qTick("buy1"); qTick("coins2k");
+      updateHud(); save(); sfx("coin");
+      burst(.5, .55, "#ffc247", 18);
+      if (sheetKind === "shop") buildShop(it.cat);
+      else if (sheetKind === "dealer") buildDealer();
+    };
+  });
+}
+
+function buildShop(cat) {
+  var tabs = $("#sheetTabs");
+  tabs.hidden = false;
+  tabs.innerHTML = [["furniture", "Furniture"], ["decor", "Decor"], ["wall", "Wallpaper"], ["floor", "Floors"]]
+    .map(function (x) { return '<button data-cat="' + x[0] + '" class="' + (x[0] === cat ? "on" : "") + '">' + x[1] + "</button>"; })
+    .join("");
+  $$("[data-cat]", tabs).forEach(function (b) { b.onclick = function () { buildShop(b.dataset.cat); }; });
+  var items = ITEMS.filter(function (i) { return i.cat === cat; });
+  $("#sheetBody").innerHTML = '<div class="grid">' + items.map(function (it) {
+    var owned = S.owned.indexOf(it.id) >= 0;
+    var can = S.coins >= it.price;
+    return '<div class="item ' + (owned ? "owned" : "") + '">' +
+      '<div class="thumb">' + it.ic + "</div>" +
+      '<div class="nm">' + esc(it.n) + "</div>" +
+      '<div class="ds">' + esc(it.desc) + "</div>" +
+      '<div class="row">' + money(it.price) +
+      '<button class="buy" data-buy="' + it.id + '"' + ((!can || owned) ? " disabled" : "") + ">" + (owned ? "Owned" : "Buy") + "</button></div></div>";
+  }).join("") + "</div>" +
+  '<p class="hint">Bought items go to your decorations. Hit <b>Decorate</b> in any place to place them, and click a placed item to pick it back up.</p>';
+  wireBuy();
+}
+
+function buildDealer() {
+  var cars = ITEMS.filter(function (i) { return i.cat === "car"; });
+  $("#sheetBody").innerHTML = '<div class="section-t">Cars for sale</div><div class="grid">' + cars.map(function (it) {
+    var owned = S.cars.some(function (c) { return c.itemId === it.id; });
+    var can = S.coins >= it.price;
+    return '<div class="item ' + (owned ? "owned" : "") + '">' +
+      '<div class="thumb" style="background:linear-gradient(150deg,' + it.car.roof + "," + it.car.body + ')">' + it.ic + "</div>" +
+      '<div class="nm">' + esc(it.n) + "</div>" +
+      '<div class="ds">' + esc(it.desc) + "<br>Speed ×" + it.car.spd + " · " + it.car.seats + " seats</div>" +
+      '<div class="row">' + money(it.price) +
+      '<button class="buy" data-buy="' + it.id + '"' + ((!can || owned) ? " disabled" : "") + ">" + (owned ? "In garage" : "Buy") + "</button></div></div>";
+  }).join("") + '</div><div class="section-t">Your garage</div><div id="garageList"></div>';
+  wireBuy();
+  renderGarage();
+}
+function renderGarage() {
+  var box = $("#garageList"); if (!box) return;
+  if (!S.cars.length) {
+    box.innerHTML = '<div class="empty"><span class="big">🚗</span>No cars yet. Buy one above and it\'ll be parked where you are.</div>';
+    return;
+  }
+  box.innerHTML = S.cars.map(function (c) {
+    var def = itemDef(c.itemId); if (!def) return "";
+    var active = c.id === S.activeCar;
+    return '<div class="h-row">' +
+      '<span class="sw" style="background:linear-gradient(150deg,' + def.car.roof + "," + def.car.body + ')"></span>' +
+      "<span><span class=\"t\">" + esc(def.n) + '</span><br><span class="s">' + (active ? "Active — parked nearby" : "In the garage") + "</span></span>" +
+      '<button class="act ' + (active ? "ghost" : "") + '" data-car="' + c.id + '">' + (active ? "Park here" : "Drive this") + "</button></div>";
+  }).join("");
+  $$("[data-car]", box).forEach(function (b) {
+    b.onclick = function () {
+      var id = b.dataset.car;
+      for (var i = 0; i < S.cars.length; i++) {
+        if (S.cars[i].id === id) {
+          S.activeCar = id;
+          S.cars[i].park = S.cars[i].park || {};
+          S.cars[i].park[S.place] = { x: .64, y: .87 };
+        }
+      }
+      save(); renderGarage(); toast("Car parked outside 🚗"); sfx("click");
+    };
+  });
+}
+
+function buildCloset() {
+  $("#sheetBody").innerHTML =
+    '<div class="section-t">Outfits</div><div class="grid">' + OUTFITS.map(function (o) {
+      return '<div class="item ' + (S.outfit === o.id ? "owned" : "") + '">' +
+        '<div class="thumb" style="background:linear-gradient(150deg,' + shade(o.c, .45) + "," + o.c + ')">' + o.ic + "</div>" +
+        '<div class="nm">' + esc(o.n) + "</div>" +
+        '<div class="row"><button class="buy" data-outfit="' + o.id + '" style="margin-left:0;width:100%">' + (S.outfit === o.id ? "Wearing" : "Wear") + "</button></div></div>";
+    }).join("") + "</div>" +
+    '<div class="section-t">Hair colour</div><div class="swatches" id="hairPick"></div>' +
+    '<div class="section-t">Skin tone</div><div class="swatches" id="skinPick"></div>' +
+    '<div class="section-t">Name</div><div class="field"><input id="nameEdit" maxlength="14" value="' + esc(S.player.name) + '" /></div>' +
+    '<button class="btn-ghost" id="saveName" style="margin-top:8px">Save name</button>';
+  $("#hairPick").innerHTML = HAIRS.map(function (h) {
+    return '<button data-hair="' + h + '" style="background:' + h + '" class="' + (S.player.hair === h ? "on" : "") + '" aria-label="hair colour"></button>';
+  }).join("");
+  $("#skinPick").innerHTML = SKINS.map(function (s) {
+    return '<button data-skin="' + s + '" style="background:' + s + '" class="' + (S.player.skin === s ? "on" : "") + '" aria-label="skin tone"></button>';
+  }).join("");
+  $("#hairPick").onclick = function (e) {
+    var b = e.target.closest("[data-hair]"); if (!b) return;
+    S.player.hair = b.dataset.hair; save(); buildCloset(); sfx("click");
+  };
+  $("#skinPick").onclick = function (e) {
+    var b = e.target.closest("[data-skin]"); if (!b) return;
+    S.player.skin = b.dataset.skin; save(); buildCloset(); sfx("click");
+  };
+  $$("[data-outfit]", $("#sheetBody")).forEach(function (b) {
+    b.onclick = function () { S.outfit = b.dataset.outfit; save(); buildCloset(); sfx("click"); toast("Looking good ✨"); };
+  });
+  $("#saveName").onclick = function () {
+    var v = $("#nameEdit").value.trim().slice(0, 14);
+    if (!v) { toast("Pick a name first"); return; }
+    S.player.name = v; updateHud(); save(); toast("Name saved"); sfx("coin");
+  };
+}
+
+function buildMap() {
+  $("#sheetBody").innerHTML = '<div class="section-t">Go anywhere</div>' + PLACE_ORDER.map(function (p) {
+    var pl = PLACES[p], here = S.place === p, visited = !!S.flags["visited_" + p];
+    return '<div class="h-row ' + (here ? "here" : "") + '">' +
+      '<span class="sw" style="display:grid;place-items:center;font-size:18px;background:#f2ecff">' + PLACE_ICON[p] + "</span>" +
+      "<span><span class=\"t\">" + esc(pl.name) + '</span><br><span class="s">' + (here ? "You are here" : visited ? "Visited" : "Not visited yet · +8 XP") + "</span></span>" +
+      '<button class="act ' + (here ? "ghost" : "") + '" data-warp="' + p + '">' + (here ? "Here" : "Go") + "</button></div>";
+  }).join("");
+  $$("[data-warp]", $("#sheetBody")).forEach(function (b) {
+    b.onclick = function () { goTo(b.dataset.warp); closeSheet(); };
+  });
+}
+
+function buildFriends() {
+  var all = npcs.slice(0, 8);
+  var body = '<div class="section-t">People in ' + esc(PLACES[S.place].name) + "</div>";
+  if (!all.length) body += '<div class="empty"><span class="big">👋</span>Nobody here. Try Downtown, the Park or the Club.</div>';
+  else body += all.map(function (n) {
+    return '<div class="h-row">' +
+      '<span class="sw" style="display:grid;place-items:center;font-family:Fredoka,sans-serif;font-weight:700;color:#fff;background:' + n.shirt + '">' + esc(n.name[0]) + "</span>" +
+      "<span><span class=\"t\">" + esc(n.name) + '</span><br><span class="s">hanging out nearby</span></span>' +
+      '<button class="act" data-hi="' + n.id + '">Say hi</button></div>';
+  }).join("");
+  body += '<p class="hint">Saying hi gives +2 XP and counts toward the daily "Say hello" quest.</p>';
+  $("#sheetBody").innerHTML = body;
+  $$("[data-hi]", $("#sheetBody")).forEach(function (b) {
+    b.onclick = function () {
+      var id = b.dataset.hi;
+      for (var i = 0; i < npcs.length; i++) if (npcs[i].id === id) { talkTo(npcs[i]); break; }
+    };
+  });
+}
+
+function buildQuests() {
+  rollDay();
+  $("#sheetBody").innerHTML = '<div class="section-t">Today</div>' + QUESTS.map(function (q) {
+    var cur = clamp(qProg(q.id), 0, q.goal), done = cur >= q.goal;
+    return '<div class="quest ' + (done ? "done" : "") + '" style="padding:12px">' +
+      '<div class="qt"><span>' + (done ? "✅ " : "") + esc(q.t) + "</span><span>" + cur + "/" + q.goal + "</span></div>" +
+      '<div class="qs">' + esc(q.s) + "</div>" +
+      '<div class="prog"><i style="width:' + (cur / q.goal * 100) + '%"></i></div>' +
+      '<div class="rw">Reward: +' + q.coins + " coins · +" + q.gems + "◆</div></div>";
+  }).join("") + '<p class="hint">Quests reset every day. Level up to earn gems, and trade gems for coins at the bank.</p>';
+}
+
+function buildBank() {
+  rollDay();
+  var ready = !S.daily.bonus;
+  $("#sheetBody").innerHTML =
+    '<div class="stat-grid">' +
+    '<div class="stat"><div class="k">Coins</div><div class="v">' + fmt(S.coins) + "</div></div>" +
+    '<div class="stat"><div class="k">Gems</div><div class="v">' + fmt(S.gems) + " ◆</div></div></div>" +
+    '<button class="btn-primary" id="bonusBtn"' + (ready ? "" : " disabled") + ">" + (ready ? "🎁 Claim daily bonus (150–400 coins)" : "🎁 Bonus already claimed today") + "</button>" +
+    '<div class="section-t">Trade gems for coins</div>' +
+    '<div class="h-row"><span class="sw" style="display:grid;place-items:center;background:#f2ecff;font-size:17px">◆</span>' +
+    '<span><span class="t">1 gem → 250 coins</span><br><span class="s">You have ' + fmt(S.gems) + " gems</span></span>" +
+    '<button class="act" id="gem1"' + (S.gems < 1 ? " disabled" : "") + ">Trade 1</button></div>" +
+    '<div class="h-row"><span class="sw" style="display:grid;place-items:center;background:#f2ecff;font-size:17px">◆</span>' +
+    '<span><span class="t">5 gems → 1,500 coins</span><br><span class="s">Best value</span></span>' +
+    '<button class="act" id="gem5"' + (S.gems < 5 ? " disabled" : "") + ">Trade 5</button></div>" +
+    '<div class="section-t">Work a shift</div>' +
+    '<div class="h-row"><span class="sw" style="display:grid;place-items:center;background:#e6f6ef;font-size:17px">🖥️</span>' +
+    '<span><span class="t">Desk job — 15 energy</span><br><span class="s">Earns coins and XP</span></span>' +
+    '<button class="act" id="workBtn"' + (S.energy < 15 ? " disabled" : "") + ">Work</button></div>" +
+    '<p class="hint">Energy refills daily, and by eating or sleeping at home.</p>';
+
+  var bb = $("#bonusBtn");
+  if (bb) bb.onclick = function () {
+    rollDay();
+    if (S.daily.bonus) return;
+    var amount = 150 + Math.floor(Math.random() * 251);
+    S.coins += amount; S.daily.bonus = true;
+    updateHud(); save(); sfx("coin");
+    toast("Daily bonus: +" + amount + " coins 🎁");
+    buildBank();
+  };
+  var g1 = $("#gem1");
+  if (g1) g1.onclick = function () { tradeGems(1, 250); };
+  var g5 = $("#gem5");
+  if (g5) g5.onclick = function () { tradeGems(5, 1500); };
+  var wb = $("#workBtn");
+  if (wb) wb.onclick = function () { work(); buildBank(); };
+}
+function tradeGems(n, coins) {
+  if (S.gems < n) { toast("Not enough gems"); sfx("error"); return; }
+  S.gems -= n; S.coins += coins;
+  updateHud(); save(); sfx("coin");
+  toast("+" + fmt(coins) + " coins for " + n + " gem" + (n > 1 ? "s" : ""));
+  buildBank();
+}
+
+function buildProfile() {
+  var L = levelOf(S.xp);
+  var placedCount = PLACE_ORDER.reduce(function (n, p) { return n + (S.placed[p] || []).length; }, 0);
+  var visited = PLACE_ORDER.filter(function (p) { return S.flags["visited_" + p]; }).length;
+  $("#sheetBody").innerHTML =
+    '<div class="profile-hero">' +
+    '<div class="big" style="background:linear-gradient(150deg,' + S.player.shirt + "," + shade(S.player.shirt, -.3) + ')">' + esc((S.player.name || "Y")[0].toUpperCase()) + "</div>" +
+    "<div><h2 style=\"font-size:20px\">" + esc(S.player.name) + "</h2>" +
+    '<div class="s" style="font-size:12.5px;color:#7b6f9b;font-weight:800">Level ' + L.lv + " · " + L.into + "/" + L.need + " XP to next</div>" +
+    '<div class="energy"><i style="width:' + Math.round(L.into / L.need * 100) + '%"></i></div></div></div>' +
+    '<div class="stat-grid">' +
+    '<div class="stat"><div class="k">Coins</div><div class="v">' + fmt(S.coins) + "</div></div>" +
+    '<div class="stat"><div class="k">Gems</div><div class="v">' + fmt(S.gems) + " ◆</div></div>" +
+    '<div class="stat"><div class="k">Energy</div><div class="v">' + Math.round(S.energy) + "%</div></div>" +
+    '<div class="stat"><div class="k">Places visited</div><div class="v">' + visited + "/" + PLACE_ORDER.length + "</div></div>" +
+    '<div class="stat"><div class="k">Furniture owned</div><div class="v">' + S.owned.length + "</div></div>" +
+    '<div class="stat"><div class="k">Items placed</div><div class="v">' + placedCount + "</div></div>" +
+    '<div class="stat"><div class="k">Cars</div><div class="v">' + S.cars.length + "</div></div>" +
+    '<div class="stat"><div class="k">Waves</div><div class="v">' + S.stats.waves + "</div></div>" +
+    '<div class="stat"><div class="k">Dances</div><div class="v">' + S.stats.dances + "</div></div>" +
+    '<div class="stat"><div class="k">Drives</div><div class="v">' + S.stats.drives + "</div></div>" +
+    '<div class="stat"><div class="k">Messages sent</div><div class="v">' + S.stats.chats + "</div></div>" +
+    '<div class="stat"><div class="k">Shifts worked</div><div class="v">' + S.stats.shifts + "</div></div>" +
+    "</div>" +
+    '<div class="section-t">Energy</div><div class="energy"><i style="width:' + Math.round(S.energy) + '%"></i></div>' +
+    '<p class="hint">Everything here is saved on this computer. Use the Closet to change your look and name.</p>';
+}
+
+function buildDecorate() {
+  var owned = S.owned.filter(function (id) { var d = itemDef(id); return d && d.cat !== "car"; });
+  var wallTab = '<div class="section-t">This place</div>' +
+    '<div class="h-row"><span class="sw" style="background:' + (S.walls[S.place] || "#efe6ff") + '"></span>' +
+    '<span><span class="t">Wallpaper</span><br><span class="s">' + (S.walls[S.place] ? "Custom" : "Default") + "</span></span>" +
+    '<button class="act ghost" id="resetWalls">Reset</button></div>' +
+    '<div class="h-row"><span class="sw" style="background:' + (S.floors[S.place] || "#c89b6a") + '"></span>' +
+    '<span><span class="t">Floor</span><br><span class="s">' + (S.floors[S.place] ? "Custom" : "Default") + "</span></span>" +
+    '<button class="act ghost" id="resetFloors">Reset</button></div>';
+
+  var wallsOwned = ITEMS.filter(function (i) { return i.cat === "wall" && S.owned.indexOf(i.id) >= 0; });
+  var floorsOwned = ITEMS.filter(function (i) { return i.cat === "floor" && S.owned.indexOf(i.id) >= 0; });
+
+  var palette = '<div class="section-t">Place furniture</div>';
+  if (!owned.length) {
+    palette += '<div class="empty"><span class="big">🛍️</span>Nothing to place yet — buy furniture in the Shop, then come back here.</div>';
+  } else {
+    palette += '<div class="pal" id="pal"></div>';
+  }
+  var wallPal = "";
+  if (wallsOwned.length) {
+    wallPal = '<div class="section-t">Wallpaper you own</div><div class="pal" id="wallPal">' +
+      wallsOwned.map(function (i) { return '<button data-wall="' + i.id + '" title="' + esc(i.n) + '" style="background:' + i.wall + '"></button>'; }).join("") + "</div>";
+  }
+  var floorPal = "";
+  if (floorsOwned.length) {
+    floorPal = '<div class="section-t">Floors you own</div><div class="pal" id="floorPal">' +
+      floorsOwned.map(function (i) { return '<button data-floor="' + i.id + '" title="' + esc(i.n) + '" style="background:' + i.floor + '"></button>'; }).join("") + "</div>";
+  }
+  var placedHere = S.placed[S.place] || [];
+  var listed = '<div class="section-t">Placed here (' + placedHere.length + ')</div>';
+  if (!placedHere.length) listed += '<div class="empty" style="padding:8px">Nothing placed in ' + esc(PLACES[S.place].name) + " yet.</div>";
+  else {
+    listed += placedHere.map(function (it, idx) {
+      var d = itemDef(it.id);
+      return '<div class="h-row"><span class="sw" style="display:grid;place-items:center;background:#f6f1ff;font-size:18px">' + (d ? d.ic : "?") + "</span>" +
+        '<span><span class="t">' + esc(d ? d.n : "Item") + '</span><br><span class="s">placed</span></span>' +
+        '<button class="act ghost" data-remove="' + idx + '">Remove</button></div>';
+    }).join("");
+  }
+
+  $("#sheetBody").innerHTML = wallTab + palette + wallPal + floorPal + listed +
+    '<p class="hint">Pick an item above, then click the room to drop it. Click a placed item while decorating to pick it back up.</p>';
+
+  if (owned.length) {
+    $("#pal").innerHTML = owned.map(function (id) {
+      var d = itemDef(id);
+      return '<button data-pick="' + id + '" title="' + esc(d.n) + '">' + d.ic + "</button>";
+    }).join("");
+    $$("[data-pick]", $("#pal")).forEach(function (b) {
+      b.onclick = function () {
+        var id = b.dataset.pick;
+        editGhost = { id: id, x: .5, y: .7, s: 1, on: true };
+        editMode = true;
+        $$("#pal button").forEach(function (x) { x.classList.remove("on"); });
+        b.classList.add("on");
+        closeSheet();
+        $("#btnDecorate").classList.add("on");
+        toast("Click the room to place it");
+      };
+    });
+  }
+  if (wallsOwned.length) {
+    $$("[data-wall]", $("#wallPal")).forEach(function (b) {
+      b.onclick = function () {
+        var d = itemDef(b.dataset.wall);
+        if (d) { S.walls[S.place] = d.wall; save(); buildDecorate(); toast("Wallpaper changed"); sfx("pop"); }
+      };
+    });
+  }
+  if (floorsOwned.length) {
+    $$("[data-floor]", $("#floorPal")).forEach(function (b) {
+      b.onclick = function () {
+        var d = itemDef(b.dataset.floor);
+        if (d) { S.floors[S.place] = d.floor; save(); buildDecorate(); toast("Floor changed"); sfx("pop"); }
+      };
+    });
+  }
+  $$("[data-remove]", $("#sheetBody")).forEach(function (b) {
+    b.onclick = function () {
+      S.placed[S.place].splice(Number(b.dataset.remove), 1);
+      save(); buildDecorate(); sfx("click");
+    };
+  });
+  var rw = $("#resetWalls");
+  if (rw) rw.onclick = function () { delete S.walls[S.place]; save(); buildDecorate(); };
+  var rf = $("#resetFloors");
+  if (rf) rf.onclick = function () { delete S.floors[S.place]; save(); buildDecorate(); };
+}
+
+/* ---------------- WIRING ---------------- */
+$$("[data-open]").forEach(function (b) {
+  b.onclick = function () { openSheet(b.dataset.open); };
+});
+$$("[data-go]").forEach(function (b) {
+  b.onclick = function () { goTo(b.dataset.go); };
+});
+$("#coinPill").onclick = function () { openSheet("bank"); };
+$("#gemPill").onclick = function () { openSheet("bank"); };
+$("#profileBtn").onclick = function () { openSheet("profile"); };
+$("#btnWaveAll").onclick = function () { wave(); };
+$("#actWave").onclick = function () { wave(); };
+$("#actDance").onclick = function () { dance(); };
+$("#actSit").onclick = function () { sitAction(); };
+$("#actSleep").onclick = function () { sleepButton(); };
+$("#actDrive").onclick = function () { drive(); };
+
+$("#soundBtn").onclick = function () {
+  sfxOn = !sfxOn;
+  this.classList.toggle("off", !sfxOn);
+  if (sfxOn) sfx("pop");
+  toast(sfxOn ? "Sound on" : "Sound off");
+};
+$("#btnPhoto").onclick = function () {
+  photoMode = !photoMode;
+  this.classList.toggle("on", photoMode);
+  toast(photoMode ? "Photo mode 📷" : "Photo mode off");
+};
+$("#btnZoom").onclick = function () {
+  camZoom = camZoom === 1 ? 1.35 : 1;
+  this.classList.toggle("on", camZoom !== 1);
+  toast(camZoom === 1 ? "Zoom out" : "Zoom in");
+};
+$("#btnDecorate").onclick = function () {
+  if (editMode) {
+    editMode = false; editGhost = null;
+    this.classList.remove("on");
+    toast("Done decorating");
+    return;
+  }
+  openSheet("decorate");
+};
+
+/* ---------------- CHARACTER CREATOR ---------------- */
+var draft = { name: "", skin: SKINS[0], hair: HAIRS[0], shirt: SHIRTS[0], style: "tee" };
+function previewAvatar() {
+  var c = $("#previewCanvas");
+  if (!c) return;
+  var pc = c.getContext("2d");
+  var old = ctx;
+  /* draw a person onto the preview using a throwaway context by temporarily swapping */
+  ctx = pc;
+  pc.setTransform(1, 0, 0, 1, 0, 0);
+  pc.clearRect(0, 0, c.width, c.height);
+  var g = pc.createLinearGradient(0, 0, 0, c.height);
+  g.addColorStop(0, "#f3ecff"); g.addColorStop(1, "#ffe4ef");
+  pc.fillStyle = g; pc.fillRect(0, 0, c.width, c.height);
+  pc.save(); pc.translate(0, 40);
+  drawPerson(100, 210, 3.0, { skin: draft.skin, hair: draft.hair, shirt: draft.shirt }, { style: draft.style, shirt: OUTFITS.filter(function (o) { return o.id === draft.style; })[0] ? OUTFITS.filter(function (o) { return o.id === draft.style; })[0].c : draft.shirt });
+  pc.restore();
+  ctx = old;
+}
+function swatchRow(hostId, values, key, label) {
+  var host = $(hostId);
+  if (!host) return;
+  host.innerHTML = values.map(function (v) {
+    return '<button data-k="' + key + '" data-v="' + v + '" style="background:' + v + '" aria-label="' + label + '"></button>';
+  }).join("");
+  $$("button", host).forEach(function (b) {
+    if (draft[key] === b.dataset.v) b.classList.add("on");
+    b.onclick = function () {
+      draft[key] = b.dataset.v;
+      $$("button", host).forEach(function (x) { x.classList.remove("on"); });
+      b.classList.add("on");
+      previewAvatar();
+    };
+  });
+}
+function styleRow() {
+  var host = $("#styleRow");
+  if (!host) return;
+  host.innerHTML = OUTFITS.map(function (o) {
+    return '<button data-style="' + o.id + '" style="background:' + o.c + ';border-radius:10px" title="' + esc(o.n) + '"></button>';
+  }).join("");
+  $$("button", host).forEach(function (b) {
+    if (draft.style === b.dataset.style) b.classList.add("on");
+    b.onclick = function () {
+      draft.style = b.dataset.style;
+      $$("button", host).forEach(function (x) { x.classList.remove("on"); });
+      b.classList.add("on");
+      previewAvatar();
+    };
+  });
+}
+function showCreator() {
+  $("#creator").classList.remove("hide");
+  swatchRow("#skinRow", SKINS, "skin", "skin");
+  swatchRow("#hairRow", HAIRS, "hair", "hair");
+  swatchRow("#shirtRow", SHIRTS, "shirt", "shirt");
+  styleRow();
+  previewAvatar();
+}
+$("#nameInput").addEventListener("input", function () { draft.name = this.value; });
+$("#startBtn").onclick = function () {
+  var name = ($("#nameInput").value || "").trim().slice(0, 14) || "You";
+  S.player.name = name;
+  S.player.skin = draft.skin;
+  S.player.hair = draft.hair;
+  S.player.shirt = draft.shirt;
+  S.outfit = draft.style;
+  S.started = true;
+  save();
+  $("#creator").classList.add("hide");
+  startGame();
+};
+
+/* ---------------- BOOT ---------------- */
+function startGame() {
+  $("#app").hidden = false;
+  resize();
+  rollDay();
+  updateHud();
+  renderQuestMini();
+  goTo(S.place);
+  chatLine("Town", "Welcome to YoVille, " + S.player.name + "! Click the ground to walk, click people to say hi.", true);
+  chatLine("Town", "Try the Shop for furniture, the Car lot for wheels, and the Bank for your daily bonus.", true);
+  if (!loopRunning) { loopRunning = true; lastT = performance.now(); requestAnimationFrame(draw); }
+}
+
+var hadSave = load();
+if (hadSave) {
+  $("#creator").classList.add("hide");
+  startGame();
+} else {
+  $("#creator").hidden = false;
+  showCreator();
+}
+window.addEventListener("beforeunload", function () {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {}
+});
+})();
