@@ -87,6 +87,19 @@
         </div>
         <div class="decor-hint">Pick an item, click the room to drop it · drag placed items to move them · drag an item here to store it · R rotates</div>
       </div>
+      <div class="arcade-overlay" id="arcadeOverlay" hidden>
+        <div class="arc-card">
+          <div class="arc-head">
+            <b id="arcTitle">🕹️ Arcade</b>
+            <span class="arc-stat" id="arcScore">Score 0</span>
+            <span class="arc-stat" id="arcTime"></span>
+            <span class="arc-stat" id="arcTickets">🎟 0</span>
+            <button class="arc-x" id="arcClose" title="Close">✕</button>
+          </div>
+          <div class="arc-body" id="arcBody"></div>
+          <div class="arc-foot" id="arcFoot"></div>
+        </div>
+      </div>
     </div>
 
     <aside class="rail rail-right">
@@ -118,6 +131,7 @@
       <button class="tab" data-go="beach"><span class="ti">🏖️</span>Beach</button>
       <button class="tab" data-go="cafe"><span class="ti">☕</span>Café</button>
       <button class="tab" data-go="club"><span class="ti">🪩</span>Club</button>
+      <button class="tab" data-go="arcade"><span class="ti">🕹️</span>Arcade</button>
       <a class="tab" href="home.html" style="text-decoration:none"><span class="ti">🛋️</span>My Rooms</a>
     </div>
     <div class="divider"></div>

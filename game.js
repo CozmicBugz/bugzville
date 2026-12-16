@@ -43,12 +43,13 @@ var PLACES = {
   garage:       { name: "Garage",       kind: "indoor",  theme: "garage", n: 1, wx: [.30, .70] },
   cafe:         { name: "Café",         kind: "indoor",  theme: "cafe",   n: 4, wx: [.20, .80] },
   club:         { name: "Club",         kind: "indoor",  theme: "club",   n: 8, wx: [.16, .84] },
+  arcade:       { name: "Arcade",       kind: "indoor",  theme: "arcade", n: 5, wx: [.16, .84] },
   bank:         { name: "Bank",         kind: "indoor",  theme: "bank",   n: 3, wx: [.25, .75] },
   mia:          { name: "Mia's House",  kind: "indoor",  theme: "home",   n: 1, wx: [.30, .70] },
   leo:          { name: "Leo's House",  kind: "indoor",  theme: "home",   n: 1, wx: [.30, .70] }
 };
-var PLACE_ORDER = ["downtown", "neighborhood", "home", "garage", "market", "bank", "park", "beach", "cafe", "club"];
-var PLACE_ICON = { downtown: "🏙️", neighborhood: "🏘️", home: "🏠", garage: "🚗", market: "🛒", bank: "🏦", park: "🌳", beach: "🏖️", cafe: "☕", club: "🪩" };
+var PLACE_ORDER = ["downtown", "neighborhood", "home", "garage", "market", "bank", "park", "beach", "cafe", "club", "arcade"];
+var PLACE_ICON = { downtown: "🏙️", neighborhood: "🏘️", home: "🏠", garage: "🚗", market: "🛒", bank: "🏦", park: "🌳", beach: "🏖️", cafe: "☕", club: "🪩", arcade: "🕹️" };
 
 var ITEMS = [
   { id: "sofa-pink",   n: "Pink Sofa",       cat: "furniture", price: 180,  ic: "🛋️", kind: "sofa",    c: "#ff9ec4", desc: "Seat 2. Very sit-able." },
@@ -89,6 +90,13 @@ var ITEMS = [
   { id: "floor-tile",  n: "Checker Tile",    cat: "floor", price: 150, ic: "⬜", floor: "#ece6f7", desc: "Black and white, sort of." },
   { id: "floor-rug",   n: "Plush Carpet",    cat: "floor", price: 130, ic: "🟪", floor: "#d8c9f2", desc: "Soft underfoot." },
   { id: "car-hatch",   n: "Little Hatch",    cat: "car", price: 1200, ic: "🚙", car: { body: "#ff7aa8", roof: "#ffd6e6", spd: 1.0,  seats: 2 }, desc: "Your first wheels." },
+  /* Arcade prizes (v2.6) — bought with tickets at the Prize Counter,
+     never for coins, so the Shop's coin tabs skip them (prizeOnly) */
+  { id: "acc-pixel",   n: "Pixel Shades",    cat: "prize", prize: 40,  ic: "👾", acc: "👾", desc: "Arcade-exclusive shades. Wear them from the Closet." },
+  { id: "acc-halo",    n: "Star Halo",       cat: "prize", prize: 60,  ic: "🌟", acc: "🌟", desc: "A little star that hovers with you. Closet-wearable." },
+  { id: "cab-mini",    n: "Retro Cabinet",   cat: "decor", prize: 80,  ic: "🕹️", kind: "cab", c: "#e0326b", prizeOnly: true, desc: "A tiny arcade cabinet for your place. Place it with Decorate." },
+  { id: "plush-bug",   n: "Bug Plush",       cat: "decor", prize: 50,  ic: "🧸", kind: "beanbag", c: "#7ee08a", prizeOnly: true, desc: "A squishy bug friend. Place it with Decorate." },
+  { id: "trophy-art",  n: "Champion Trophy", cat: "decor", prize: 100, ic: "🏆", kind: "art", c: "#ffc247", prizeOnly: true, desc: "Proof you beat the Arcade. Place it with Decorate." },
   { id: "car-sedan",   n: "Town Sedan",      cat: "car", price: 2400, ic: "🚗", car: { body: "#6fb8ff", roof: "#cfe8ff", spd: 1.15, seats: 4 }, desc: "Comfortable and sensible." },
   { id: "car-suv",     n: "Trail SUV",       cat: "car", price: 3800, ic: "🚙", car: { body: "#3ecfa0", roof: "#d6f6ec", spd: 1.25, seats: 5 }, desc: "Room for the whole crew." },
   { id: "car-truck",   n: "Pickup Truck",    cat: "car", price: 3100, ic: "🛻", car: { body: "#ff8a4c", roof: "#ffe0cc", spd: 1.1,  seats: 3 }, desc: "Hauls furniture for free." },
@@ -151,6 +159,7 @@ function blankSave() {
     player: { name: "You", skin: SKINS[0], hair: HAIRS[0], shirt: SHIRTS[0], hairStyle: "classic", accessory: null },
     coins: 1500, gems: 10, xp: 0, energy: 100, place: "downtown", outfit: "tee",
     owned: [], placed: {}, walls: {}, floors: {}, cars: [], activeCar: null, catchBag: {},
+    tickets: 0, /* Arcade tickets (v2.6) */
     friends: {}, clock: 600, weather: null,
     lastDay: today(), daily: { quests: {}, bonus: false },
     stats: { visits: 0, waves: 0, dances: 0, drives: 0, chats: 0, purchases: 0, shifts: 0 },
@@ -342,7 +351,8 @@ var QUESTS = [
   { id: "dance1",  t: "Feel the beat",  s: "Dance anywhere",             goal: 1, coins: 120, gems: 1 },
   { id: "drive1",  t: "Sunday driver",  s: "Go for a drive",             goal: 1, coins: 180, gems: 1 },
   { id: "chat3",   t: "Small talk",     s: "Send 3 chat messages",       goal: 3, coins: 130, gems: 1 },
-  { id: "coins2k", t: "Coin collector", s: "Hold 2,000 coins at once",   goal: 1, coins: 250, gems: 2 }
+  { id: "coins2k", t: "Coin collector", s: "Hold 2,000 coins at once",   goal: 1, coins: 250, gems: 2 },
+  { id: "arcade1", t: "Game on",        s: "Play an arcade game",        goal: 1, coins: 150, gems: 1 }
 ];
 function rollDay() {
   if (S.lastDay !== today()) {
@@ -522,10 +532,11 @@ function petAsh() {
 
 /* Buildings (v1.1): enterable storefronts on the Downtown street */
 var BUILDINGS = [
-  { place: "cafe",   x: .15, icon: "☕", name: "Café",   color: "#a4713f" },
-  { place: "market", x: .38, icon: "🛒", name: "Market", color: "#3f7fbf" },
-  { place: "bank",   x: .62, icon: "🏦", name: "Bank",   color: "#5d6b82" },
-  { place: "club",   x: .85, icon: "🪩", name: "Club",   color: "#7757c9" }
+  { place: "cafe",   x: .13, icon: "☕", name: "Café",   color: "#a4713f" },
+  { place: "market", x: .32, icon: "🛒", name: "Market", color: "#3f7fbf" },
+  { place: "arcade", x: .50, icon: "🕹️", name: "Arcade", color: "#e0326b" },
+  { place: "bank",   x: .68, icon: "🏦", name: "Bank",   color: "#5d6b82" },
+  { place: "club",   x: .87, icon: "🪩", name: "Club",   color: "#7757c9" }
 ];
 /* Houses (v1.2): three of the Neighborhood houses are real, enterable homes */
 var HOUSES = [
@@ -1013,6 +1024,233 @@ function sfxStep() {
   else tone(stepFlip ? 336 : 292, t, .035, "square", .02, sfxBus);
 }
 
+/* ---------------- THE ARCADE (v2.6) ----------------
+   Cabinets line the back of the iso Arcade room; clicking one opens
+   a mini-game overlay. Games pay coins scaled to score plus Arcade
+   Tickets (S.tickets), traded at the Prize Counter for exclusives. */
+var ARCADE_CABS = [
+  { id: "whack",   x: .22, y: .17, icon: "🐛", name: "Whack-a-Bug",  col: "#3ecfa0" },
+  { id: "memory",  x: .50, y: .13, icon: "🃏", name: "Memory Match", col: "#6fb8ff" },
+  { id: "catcher", x: .78, y: .17, icon: "🪙", name: "Coin Catcher", col: "#ffc247" },
+  { id: "prizes",  x: .90, y: .55, icon: "🎁", name: "Prizes",       col: "#ff5c8a" }
+];
+function arcadeCabAt(p) {
+  if (S.place !== "arcade") return null;
+  for (var i = 0; i < ARCADE_CABS.length; i++)
+    if (distPx(ARCADE_CABS[i], p) < 58 * (W / 900) + 12) return ARCADE_CABS[i];
+  return null;
+}
+var arc = { game: null, timers: [], raf: 0, over: false, score: 0 };
+function arcEvery(fn, ms) { var id = setInterval(fn, ms); arc.timers.push(id); return id; }
+function arcCleanup() {
+  arc.timers.forEach(function (id) { clearInterval(id); });
+  arc.timers = [];
+  if (arc.raf) { cancelAnimationFrame(arc.raf); arc.raf = 0; }
+  var b = $("#arcBody"); if (b) b.onpointermove = null;
+}
+function closeArcade() {
+  arcCleanup(); arc.game = null;
+  var o = $("#arcadeOverlay"); if (o) o.hidden = true;
+}
+function arcHud(scoreLabel, timeLeft, extra) {
+  $("#arcScore").textContent = scoreLabel;
+  $("#arcTime").textContent = (timeLeft != null ? "⏱ " + timeLeft + "s" : "") + (extra || "");
+  $("#arcTickets").textContent = "🎟 " + (S.tickets || 0);
+}
+function arcAward(coins, tickets, label) {
+  S.coins += coins; S.tickets = (S.tickets || 0) + tickets;
+  updateHud(); save(); sfx("ching");
+  qTick("arcade1", 1);
+  var foot = $("#arcFoot"); foot.innerHTML = "";
+  var msg = document.createElement("div");
+  msg.className = "arc-result";
+  msg.textContent = label + "  ·  +" + coins + " coins · +" + tickets + " 🎟";
+  var again = document.createElement("button");
+  again.className = "arc-btn"; again.type = "button"; again.textContent = "↻ Play again";
+  again.onclick = function () { openArcade(arc.game); };
+  var done = document.createElement("button");
+  done.className = "arc-btn ghost"; done.type = "button"; done.textContent = "Done";
+  done.onclick = closeArcade;
+  foot.appendChild(msg); foot.appendChild(again); foot.appendChild(done);
+  arcHud("Score " + arc.score, null);
+}
+function openArcade(game) {
+  arcCleanup();
+  arc.game = game; arc.over = false; arc.score = 0;
+  $("#arcadeOverlay").hidden = false;
+  $("#arcFoot").innerHTML = "";
+  var body = $("#arcBody"); body.innerHTML = "";
+  if (game === "whack") { $("#arcTitle").textContent = "🐛 Whack-a-Bug"; startWhack(body); }
+  else if (game === "memory") { $("#arcTitle").textContent = "🃏 Memory Match"; startMemory(body); }
+  else if (game === "catcher") { $("#arcTitle").textContent = "🪙 Coin Catcher"; startCatcher(body); }
+  sfx("click");
+}
+function startWhack(body) {
+  var grid = document.createElement("div"); grid.className = "whack-grid";
+  var holes = [];
+  for (var i = 0; i < 9; i++) {
+    var b = document.createElement("button");
+    b.className = "whack-hole"; b.type = "button"; b.textContent = "🕳️";
+    grid.appendChild(b); holes.push(b);
+  }
+  body.appendChild(grid);
+  var timeLeft = 30, cur = -1, golden = false;
+  arcHud("Score 0", timeLeft);
+  function spawn() {
+    if (arc.over) return;
+    if (cur >= 0) { holes[cur].textContent = "🕳️"; holes[cur].classList.remove("up"); }
+    cur = Math.floor(Math.random() * 9);
+    golden = Math.random() < .18;
+    holes[cur].textContent = golden ? "🪲" : "🐛";
+    holes[cur].classList.add("up");
+  }
+  holes.forEach(function (h, idx) {
+    h.onclick = function () {
+      if (arc.over || idx !== cur) return;
+      arc.score += golden ? 3 : 1;
+      sfx("pop");
+      h.textContent = "💥"; h.classList.remove("up");
+      cur = -1;
+      arcHud("Score " + arc.score, timeLeft);
+      setTimeout(spawn, 140);
+    };
+  });
+  spawn();
+  arcEvery(spawn, 760);
+  arcEvery(function () {
+    timeLeft--;
+    if (timeLeft <= 0) {
+      arc.over = true; arcCleanup();
+      arcAward(arc.score * 2, Math.floor(arc.score / 3), "Time! Final score " + arc.score);
+    } else arcHud("Score " + arc.score, timeLeft);
+  }, 1000);
+}
+function startMemory(body) {
+  var icons = ["🐛", "🦋", "🍓", "🌟", "🍄", "🐞"];
+  var deck = icons.concat(icons);
+  for (var s = deck.length - 1; s > 0; s--) { var r = Math.floor(Math.random() * (s + 1)); var tmp = deck[s]; deck[s] = deck[r]; deck[r] = tmp; }
+  var grid = document.createElement("div"); grid.className = "mem-grid";
+  body.appendChild(grid);
+  var first = null, lock = false, matched = 0, secs = 0;
+  arcHud("Pairs 0 / 6", null, "⏱ 0s");
+  deck.forEach(function (ic) {
+    var c = document.createElement("button");
+    c.className = "mem-card"; c.type = "button"; c.textContent = "🪲"; c.dataset.icon = ic;
+    c.onclick = function () {
+      if (lock || c.classList.contains("open") || arc.over) return;
+      c.classList.add("open"); c.textContent = ic; sfx("click");
+      if (!first) { first = c; return; }
+      if (first.dataset.icon === ic) {
+        first.classList.add("won"); c.classList.add("won"); first = null; matched++;
+        arc.score = matched;
+        arcHud("Pairs " + matched + " / 6", null, "⏱ " + secs + "s");
+        sfx("pop");
+        if (matched === 6) {
+          arc.over = true; arcCleanup();
+          arcAward(60 + Math.max(0, 60 - secs), secs <= 45 ? 8 : 5, "All pairs found in " + secs + "s!");
+        }
+      } else {
+        lock = true; var a = first; first = null;
+        setTimeout(function () {
+          a.classList.remove("open"); a.textContent = "🪲";
+          c.classList.remove("open"); c.textContent = "🪲";
+          lock = false;
+        }, 650);
+      }
+    };
+    grid.appendChild(c);
+  });
+  arcEvery(function () { secs++; if (!arc.over) arcHud("Pairs " + matched + " / 6", null, "⏱ " + secs + "s"); }, 1000);
+}
+function startCatcher(body) {
+  var cv = document.createElement("canvas");
+  cv.width = 460; cv.height = 300; cv.className = "catcher-cv";
+  body.appendChild(cv);
+  var c2 = cv.getContext("2d");
+  var basketX = 230, items = [], lives = 3, timeLeft = 30, ended = false;
+  var last = performance.now(), spawnT = 0;
+  body.onpointermove = function (e) {
+    var r = cv.getBoundingClientRect();
+    basketX = clamp((e.clientX - r.left) * (460 / r.width), 30, 430);
+  };
+  function hearts() { return " " + "❤️".repeat(Math.max(0, lives)); }
+  arcHud("Score 0", timeLeft, hearts());
+  function endGame(reason) {
+    if (ended) return;
+    ended = true; arc.over = true; arcCleanup();
+    arcAward(arc.score * 2, Math.floor(arc.score / 3), reason + " Caught " + arc.score + "!");
+  }
+  arcEvery(function () {
+    timeLeft--;
+    if (timeLeft <= 0) endGame("Time!");
+    else arcHud("Score " + arc.score, timeLeft, hearts());
+  }, 1000);
+  function frame(nowT) {
+    if (arc.over) return;
+    var dt = Math.min(50, nowT - last); last = nowT;
+    spawnT -= dt;
+    if (spawnT <= 0) {
+      spawnT = 380 + Math.random() * 320;
+      var roll = Math.random();
+      items.push({ x: 20 + Math.random() * 420, y: -16, vy: 125 + Math.random() * 95, kind: roll < .14 ? "boot" : (roll < .32 ? "gold" : "coin") });
+    }
+    var grd = c2.createLinearGradient(0, 0, 0, 300);
+    grd.addColorStop(0, "#241b3a"); grd.addColorStop(1, "#3a2c5c");
+    c2.fillStyle = grd; c2.fillRect(0, 0, 460, 300);
+    items = items.filter(function (it) {
+      it.y += it.vy * dt / 1000;
+      if (it.y > 258 && Math.abs(it.x - basketX) < 44) {
+        if (it.kind === "boot") {
+          lives--; sfx("error");
+          if (lives <= 0) { endGame("Boot bonk!"); return false; }
+        } else { arc.score += it.kind === "gold" ? 3 : 1; sfx("pop"); }
+        arcHud("Score " + arc.score, timeLeft, hearts());
+        return false;
+      }
+      return it.y < 312;
+    });
+    c2.font = "24px serif"; c2.textAlign = "center";
+    items.forEach(function (it) {
+      if (it.kind === "gold") {
+        c2.fillStyle = "rgba(255,210,63,.5)";
+        c2.beginPath(); c2.arc(it.x, it.y - 8, 13, 0, 6.29); c2.fill();
+      }
+      c2.fillText(it.kind === "boot" ? "🥾" : "🪙", it.x, it.y);
+    });
+    c2.font = "34px serif";
+    c2.fillText("🧺", basketX, 292);
+    arc.raf = requestAnimationFrame(frame);
+  }
+  arc.raf = requestAnimationFrame(frame);
+}
+/* the Prize Counter sheet: tickets in, exclusives out */
+function buildPrizes() {
+  var list = ITEMS.filter(function (i) { return i.prize; });
+  var html = '<p class="hint">You have <b>🎟 ' + (S.tickets || 0) + "</b> Arcade tickets. Win more at the cabinets — prizes land in your Closet (wearables) or your Decorate drawer.</p>" +
+    '<div class="grid">' + list.map(function (it) {
+      var ownedIt = S.owned.indexOf(it.id) >= 0;
+      var can = (S.tickets || 0) >= it.prize;
+      return '<div class="item ' + (ownedIt ? "owned" : "") + '">' +
+        '<div class="thumb">' + it.ic + "</div>" +
+        '<div class="nm">' + esc(it.n) + "</div>" +
+        '<div class="ds">' + esc(it.desc) + "</div>" +
+        '<div class="row"><span class="price">🎟 ' + it.prize + "</span>" +
+        '<button class="buy" data-prize="' + it.id + '"' + ((!can || ownedIt) ? " disabled" : "") + ">" + (ownedIt ? "Owned" : "Trade") + "</button></div></div>";
+    }).join("") + "</div>";
+  $("#sheetBody").innerHTML = html;
+  $$("#sheetBody [data-prize]").forEach(function (b) {
+    b.onclick = function () {
+      var it = itemDef(b.dataset.prize);
+      if (!it || S.owned.indexOf(it.id) >= 0) return;
+      if ((S.tickets || 0) < it.prize) { toast("Not enough tickets — play some games! 🎟"); sfx("error"); return; }
+      S.tickets -= it.prize; S.owned.push(it.id);
+      save(); sfx("ching"); burst(.5, .5, "#ffc247", 14);
+      toast(it.n + " is yours! 🎁");
+      buildPrizes();
+    };
+  });
+}
+
 /* ---------------- DAY, NIGHT & WEATHER (v2.5) ----------------
    A gentle town clock: a full day takes ~10 real minutes and the
    time of day persists in the town save (S.clock, minutes 0-1439),
@@ -1443,7 +1681,7 @@ function drawRoom(wall, floor) {
 /* --- Isometric interiors (v1.5): homes, Café, Market, Club ---
    Room coords (u,v in 0..1) project onto a diamond floor with two
    back walls. Everything in an iso place is positioned via posOf(). */
-var ISO_PLACES = { home: 1, mia: 1, leo: 1, cafe: 1, market: 1, club: 1 };
+var ISO_PLACES = { home: 1, mia: 1, leo: 1, cafe: 1, market: 1, club: 1, arcade: 1 };
 function isIso(place) { return !!ISO_PLACES[place || S.place]; }
 function isoGeom() {
   var hw = Math.min(W * .42, H * .60);
@@ -1563,6 +1801,15 @@ function drawIsoRoom(t) {
     ctx.fillStyle = "rgba(138,92,255,.5)";
     for (var sp2 = 0; sp2 < 8; sp2++) ctx.fillRect(g.cx - 14 + (sp2 % 4) * 9, g.ty - g.wh - 14 + ((sp2 / 4) | 0) * 10, 4, 4);
   }
+  if (theme === "arcade") {
+    /* neon sign + glowing cabinets along the back (v2.6) */
+    ctx.save();
+    ctx.font = "900 " + Math.round(30 * (W / 900)) + "px Nunito, sans-serif"; ctx.textAlign = "center";
+    ctx.shadowColor = "#ff5c8a"; ctx.shadowBlur = 22;
+    ctx.fillStyle = "#ffd7ea";
+    ctx.fillText("A R C A D E", g.cx, g.ty - g.wh + 38);
+    ctx.restore();
+  }
   /* diamond-tile floor */
   var COLS = 10, ROWS = 8;
   for (var i = 0; i < COLS; i++) {
@@ -1576,6 +1823,26 @@ function drawIsoRoom(t) {
   }
   ctx.strokeStyle = shade(wall, -.28); ctx.lineWidth = 4;
   ctx.beginPath(); ctx.moveTo(topL.x, topL.y); ctx.lineTo(topC.x, topC.y); ctx.lineTo(topR.x, topR.y); ctx.stroke();
+  if (theme === "arcade") {
+    /* cabinets draw AFTER the floor tiles (v2.6 fix): the back-row
+       machines and the Prize Counter stand on the floor, not under it */
+    ARCADE_CABS.forEach(function (cab) {
+      var cp = isoToScreen(cab.x, cab.y);
+      var cw = 62 * (W / 900), chh = 72 * (W / 900);
+      ctx.fillStyle = "rgba(0,0,0,.25)";
+      ctx.beginPath(); ctx.ellipse(cp.x, cp.y + 4, cw * .55, 9, 0, 0, 6.29); ctx.fill();
+      ctx.fillStyle = cab.col; rr(cp.x - cw / 2, cp.y - chh, cw, chh, 8); ctx.fill();
+      ctx.fillStyle = shade(cab.col, -.3); rr(cp.x - cw / 2, cp.y - 13, cw, 13, 6); ctx.fill();
+      ctx.save();
+      ctx.shadowColor = "#bfefff"; ctx.shadowBlur = 12;
+      ctx.fillStyle = "#dff6ff"; rr(cp.x - cw * .32, cp.y - chh + 9, cw * .64, chh * .42, 5); ctx.fill();
+      ctx.restore();
+      ctx.font = Math.round(19 * (W / 900)) + "px serif"; ctx.textAlign = "center";
+      ctx.fillText(cab.icon, cp.x, cp.y - chh + 9 + chh * .31);
+      ctx.fillStyle = "#fff"; ctx.font = "800 " + Math.round(10.5 * (W / 900)) + "px Nunito, sans-serif";
+      ctx.fillText(cab.name, cp.x, cp.y - chh - 7);
+    });
+  }
   /* warm lamp pools after dark (v2.5): placed lamps light the room */
   var dkIso = darkFactor();
   if (dkIso > .25) {
@@ -1594,6 +1861,10 @@ function drawIsoRoom(t) {
 /* --- iso pathfinding (v1.5): A* over a grid, furniture blocks cells --- */
 function blockedAt(u, v) {
   if (u < .045 || u > .955 || v < .045 || v > .955) return true;
+  if (S.place === "arcade") { /* cabinets are solid (v2.6) */
+    for (var ai = 0; ai < ARCADE_CABS.length; ai++)
+      if (Math.abs(ARCADE_CABS[ai].x - u) < .075 && Math.abs(ARCADE_CABS[ai].y - v) < .07) return true;
+  }
   var placed = S.placed[S.place] || [];
   for (var i = 0; i < placed.length; i++) {
     var def = itemDef(placed[i].id);
@@ -1745,8 +2016,9 @@ function drawOutdoor(theme, t) {
   }
   if (theme === "city") {
     drawBuildings(hz);
-    /* Christmas in BugzVille (v0.6): the Downtown tree, lit and twinkling */
-    var tx2 = W * .5, ty2 = hz + 6, tw = 54, th = 118;
+    /* Christmas in BugzVille (v0.6): the Downtown tree, lit and twinkling.
+       Moved to the far right in v2.6 so the Arcade gets its storefront. */
+    var tx2 = W * .945, ty2 = hz + 6, tw = 44, th = 100;
     ctx.fillStyle = "#6b4a3a"; ctx.fillRect(tx2 - 6, ty2 - 16, 12, 16);
     for (var tier = 0; tier < 3; tier++) {
       var twd = tw * (1 - tier * .24), tyy = ty2 - 16 - tier * (th / 3);
@@ -1994,6 +2266,19 @@ function drawFurniture(it, x, y, s, t) {
       shadow(0, 2, 22 * s, .16);
       ellipse(0, -12 * s, 22 * s, 14 * s, col);
       ellipse(0, -16 * s, 16 * s, 10 * s, shade(col, .12));
+      break;
+    case "cab": /* the Retro Cabinet prize (v2.6): a mini arcade machine */
+      shadow(0, 2, 20 * s, .18);
+      ctx.fillStyle = col; rr(-17 * s, -52 * s, 34 * s, 52 * s, 5 * s); ctx.fill();
+      ctx.fillStyle = shade(col, -.3); rr(-17 * s, -10 * s, 34 * s, 10 * s, 4 * s); ctx.fill();
+      ctx.save();
+      ctx.shadowColor = "#bfefff"; ctx.shadowBlur = 8 * s;
+      ctx.fillStyle = "#dff6ff"; rr(-12 * s, -46 * s, 24 * s, 22 * s, 3 * s); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = "#3ecfa0"; ctx.font = Math.round(11 * s) + "px serif"; ctx.textAlign = "center";
+      ctx.fillText("🐛", 0, -30 * s);
+      ctx.fillStyle = "#ff5c5c"; ellipse(-7 * s, -16 * s, 3.4 * s, 3.4 * s, "#ff5c5c");
+      ctx.fillStyle = "#ffc247"; ellipse(6 * s, -16 * s, 3 * s, 3 * s, "#ffc247");
       break;
     case "fire":
       shadow(0, 2, 30 * s, .16);
@@ -2626,6 +2911,13 @@ stage.addEventListener("pointerdown", function (e) {
   /* 0) the Bank counter comes first — Ash likes to nap right in front of it (v1.8) */
   if (S.place === "bank" && p.x > .32 && p.x < .68 && p.y > .76 && p.y < .91) { collectAllowance(); return; }
 
+  /* 0.2) Arcade cabinets (v2.6): click a machine to play, the counter to trade */
+  var cabHit = arcadeCabAt(px);
+  if (cabHit) {
+    if (cabHit.id === "prizes") openSheet("prizes"); else openArcade(cabHit.id);
+    return;
+  }
+
   /* 0.5) Ash — he's a good boy (v0.7) */
   if (distPx({ x: ash.x, y: ash.y }, px) < 54 * k + 14) {
     petAsh();
@@ -2721,6 +3013,15 @@ stage.addEventListener("contextmenu", function (e) {
   if (b) {
     openCtx(e.clientX, e.clientY, b.icon + " " + b.name, [
       { label: "🚪 Go inside", fn: function () { goTo(b.place); toast("Welcome to " + b.name + "! " + b.icon); } }
+    ]);
+    return;
+  }
+  var cabCtx = arcadeCabAt(px);
+  if (cabCtx) {
+    openCtx(e.clientX, e.clientY, cabCtx.icon + " " + cabCtx.name, [
+      cabCtx.id === "prizes"
+        ? { label: "🎁 Trade tickets", fn: function () { openSheet("prizes"); } }
+        : { label: "▶️ Play", fn: function () { openArcade(cabCtx.id); } }
     ]);
     return;
   }
@@ -2942,6 +3243,7 @@ function drive() {
 /* ---------------- NAV ---------------- */
 function goTo(place) {
   if (!PLACES[place]) return;
+  closeArcade(); /* never leave a mini-game running behind you (v2.6) */
   if (editMode) exitDecorate();
   bubbles = []; emotes = [];
   amb.birds = []; /* no birds indoors (v2.1) */
@@ -3074,6 +3376,7 @@ var SHEET_META = {
   friends: ["People", "Say hi for XP"],
   quests: ["Daily quests", "Resets each day"],
   bank: ["Bank", "Coins, gems and your daily allowance — or collect it at the counter"],
+  prizes: ["Prize Counter", "Trade Arcade tickets for exclusive goodies"],
   profile: ["Your profile", "Everything you've done"],
   decorate: ["Decorate", "Wallpaper, floors & placed items for this place"]
 };
@@ -3094,6 +3397,7 @@ function openSheet(kind, arg) {
   else if (kind === "bank") buildBank();
   else if (kind === "profile") buildProfile();
   else if (kind === "decorate") buildDecorate();
+  else if (kind === "prizes") buildPrizes();
   sheet.classList.add("show");
   scrim.classList.add("show");
   sfx("click");
@@ -3146,7 +3450,7 @@ function buildShop(cat) {
     .map(function (x) { return '<button data-cat="' + x[0] + '" class="' + (x[0] === cat ? "on" : "") + '">' + x[1] + "</button>"; })
     .join("");
   $$("[data-cat]", tabs).forEach(function (b) { b.onclick = function () { buildShop(b.dataset.cat); }; });
-  var items = ITEMS.filter(function (i) { return i.cat === cat; });
+  var items = ITEMS.filter(function (i) { return i.cat === cat && !i.prizeOnly; }); /* ticket prizes stay at the Arcade (v2.6) */
   $("#sheetBody").innerHTML = '<div class="grid">' + items.map(function (it) {
     var owned = S.owned.indexOf(it.id) >= 0;
     var can = S.coins >= it.price;
@@ -3206,7 +3510,7 @@ function renderGarage() {
 }
 
 function buildCloset() {
-  var accOwned = ITEMS.filter(function (i) { return i.cat === "style" && S.owned.indexOf(i.id) >= 0; });
+  var accOwned = ITEMS.filter(function (i) { return i.acc && S.owned.indexOf(i.id) >= 0; }); /* any wearable, incl. Arcade prizes (v2.6) */
   var accHtml = accOwned.length
     ? '<div class="grid">' +
       '<div class="item ' + (!S.player.accessory ? "owned" : "") + '">' +
@@ -3541,6 +3845,7 @@ $$("[data-open]").forEach(function (b) {
 $$("[data-go]").forEach(function (b) {
   b.onclick = function () { goTo(b.dataset.go); };
 });
+$("#arcClose").onclick = closeArcade;
 $("#coinPill").onclick = function () { openSheet("bank"); };
 $("#gemPill").onclick = function () { openSheet("bank"); };
 $("#clockPill").onclick = function () {
