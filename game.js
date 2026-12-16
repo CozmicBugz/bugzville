@@ -368,15 +368,67 @@ function qTick(id, n) {
 }
 
 /* ---------------- AUDIO ---------------- */
-var actx = null, sfxOn = true;
+var actx = null, sfxOn = true, volLevel = .8;
+var masterGain = null, sfxBus = null, noiseBuf = null;
 function audio() {
-  if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  if (!actx) {
+    try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+    if (actx) {
+      /* everything routes through one master gain (v2.3): the topbar
+         volume slider and the mute toggle both drive it */
+      masterGain = actx.createGain();
+      masterGain.gain.value = volLevel;
+      masterGain.connect(actx.destination);
+      sfxBus = actx.createGain();
+      sfxBus.connect(masterGain);
+      noiseBuf = actx.createBuffer(1, actx.sampleRate, actx.sampleRate);
+      var nd = noiseBuf.getChannelData(0);
+      for (var ni = 0; ni < nd.length; ni++) nd[ni] = Math.random() * 2 - 1;
+    }
+  }
   return actx;
 }
+/* small synth helpers shared by sfx, footsteps and the music engine */
+function tone(freq, t, dur, type, vol, dest, attack) {
+  if (!actx || !dest) return;
+  var o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(vol, t + (attack || .01));
+  g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  o.connect(g); g.connect(dest);
+  o.start(t); o.stop(t + dur + .05);
+}
+function noiseHit(t, dur, vol, dest, fType, fFreq) {
+  if (!actx || !dest || !noiseBuf) return;
+  var src = actx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  var f = actx.createBiquadFilter(); f.type = fType; f.frequency.value = fFreq;
+  var g = actx.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  src.connect(f); f.connect(g); g.connect(dest);
+  src.start(t, Math.random() * .5); src.stop(t + dur + .02);
+}
+var sfxCounts = { step: 0, door: 0, ching: 0 };
 function sfx(kind) {
   if (!sfxOn) return;
   var a = audio(); if (!a) return;
   if (a.state === "suspended") { try { a.resume(); } catch (e) {} }
+  var t = a.currentTime;
+  if (kind === "door") { /* two soft bells on entering a building (v2.3) */
+    sfxCounts.door++;
+    tone(1318.5, t, .34, "sine", .045, sfxBus);
+    tone(1975.5, t + .09, .38, "sine", .04, sfxBus);
+    return;
+  }
+  if (kind === "ching") { /* register ka-ching on money in (v2.3) */
+    sfxCounts.ching++;
+    tone(987.8, t, .16, "triangle", .05, sfxBus);
+    tone(1318.5, t + .05, .18, "triangle", .05, sfxBus);
+    tone(1568, t + .1, .24, "triangle", .045, sfxBus);
+    noiseHit(t, .08, .018, sfxBus, "highpass", 7000);
+    return;
+  }
   var map = {
     coin: [880, 1320, .10, "triangle", .05], pop: [520, 700, .08, "sine", .04],
     step: [180, 150, .04, "sine", .012], level: [523, 1046, .35, "triangle", .06],
@@ -384,12 +436,12 @@ function sfx(kind) {
     drive: [140, 90, .25, "sawtooth", .03]
   };
   var d = map[kind] || map.click;
-  var t = a.currentTime, g = a.createGain(), o = a.createOscillator();
+  var g = a.createGain(), o = a.createOscillator();
   o.type = d[3]; o.frequency.setValueAtTime(d[0], t);
   o.frequency.exponentialRampToValueAtTime(Math.max(40, d[1]), t + d[2]);
   g.gain.setValueAtTime(d[4], t);
   g.gain.exponentialRampToValueAtTime(.0001, t + d[2]);
-  o.connect(g); g.connect(a.destination);
+  o.connect(g); g.connect(sfxBus || a.destination);
   o.start(t); o.stop(t + d[2] + .02);
 }
 
@@ -455,7 +507,7 @@ function sellCatch() {
   S.coins += total;
   updateHud();
   addXP(5);
-  sfx("coin");
+  sfx("ching");
   toast("Sold " + n + " catch for +" + total + " coins 🐟");
   say(S.player.name, "Sold my catch! +" + total + " coins", player.x, player.y - .12);
   save();
@@ -834,6 +886,110 @@ function drawPersonFlat(x, y, s, look, opts) {
     ctx.fillText(opts.accessory, 0, (opts.accY !== undefined ? opts.accY : -46) * s);
   }
   ctx.restore();
+}
+
+/* ---------------- MUSIC (v2.3) ----------------
+   Two cozy loops sequenced live with WebAudio — no audio files.
+   Town: warm pad chords (Cmaj7–Am7–Fmaj7–G6), a soft root/fifth bass
+   and a wandering pentatonic melody at 72bpm. Club: a 112bpm groove
+   (kick, hats, minor bass line, stabs). Each theme has its own gain;
+   entering/leaving the Club crossfades. Starts on the first user
+   interaction (autoplay rules) via startMusic(). */
+var music = { on: false, mode: "town", townGain: null, clubGain: null, timer: null, step: 0, nextT: 0 };
+var MUS_CHORDS = [
+  { pad: [60, 64, 67, 71], root: 36 }, /* Cmaj7 */
+  { pad: [57, 60, 64, 67], root: 33 }, /* Am7   */
+  { pad: [53, 57, 60, 64], root: 29 }, /* Fmaj7 */
+  { pad: [55, 59, 62, 64], root: 31 }  /* G6    */
+];
+var MUS_PENT = [72, 74, 76, 79, 81, 84, 81, 79];
+var MUS_CLUB_ROOTS = [33, 29, 36, 31]; /* A1 F1 C2 G1 */
+var melIdx = 3;
+function mf(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+function kickDrum(t, dest) {
+  if (!actx) return;
+  var o = actx.createOscillator(), g = actx.createGain();
+  o.type = "sine";
+  o.frequency.setValueAtTime(130, t);
+  o.frequency.exponentialRampToValueAtTime(42, t + .11);
+  g.gain.setValueAtTime(.20, t);
+  g.gain.exponentialRampToValueAtTime(.0001, t + .16);
+  o.connect(g); g.connect(dest);
+  o.start(t); o.stop(t + .2);
+}
+function scheduleStep(n, t) {
+  if (music.mode === "club") {
+    var cs = n % 16, cbar = Math.floor(n / 16) % 4, dest = music.clubGain;
+    if (cs % 4 === 0) kickDrum(t, dest);
+    if (cs % 4 === 2) noiseHit(t, .05, .045, dest, "highpass", 6000);
+    if ([0, 3, 6, 8, 11, 14].indexOf(cs) >= 0)
+      tone(mf(MUS_CLUB_ROOTS[cbar] + (cs === 11 ? 12 : 0)), t, .16, "triangle", .085, dest);
+    if (cs === 0 && cbar % 2 === 1)
+      [57, 60, 64].forEach(function (m) { tone(mf(m + 12), t, .18, "square", .018, dest); });
+    return;
+  }
+  var s8 = n % 8, bar = Math.floor(n / 8) % 4, ch = MUS_CHORDS[bar], tg = music.townGain;
+  if (s8 === 0) {
+    ch.pad.forEach(function (m) { tone(mf(m), t, 3.4, "triangle", .026, tg, .5); });
+    tone(mf(ch.root), t, 1.6, "sine", .07, tg);
+  }
+  if (s8 === 4) tone(mf(ch.root + 7), t, 1.4, "sine", .05, tg);
+  if (Math.random() < .5) {
+    melIdx = Math.max(0, Math.min(MUS_PENT.length - 1, melIdx + pick([-2, -1, -1, 0, 1, 1, 2])));
+    tone(mf(MUS_PENT[melIdx]), t, .5, "sine", .038, tg);
+  }
+}
+function scheduleMusic() {
+  if (!music.on || !actx) return;
+  while (music.nextT < actx.currentTime + (music.mode === "club" ? .3 : .42)) {
+    scheduleStep(music.step, music.nextT);
+    music.nextT += music.mode === "club" ? 60 / 112 / 4 : 60 / 72 / 2;
+    music.step++;
+  }
+}
+function startMusic() {
+  if (music.on) return;
+  var a = audio(); if (!a) return;
+  if (a.state === "suspended") { try { a.resume(); } catch (e) {} }
+  music.townGain = a.createGain();
+  music.townGain.gain.value = music.mode === "town" ? .9 : 0;
+  music.townGain.connect(masterGain);
+  music.clubGain = a.createGain();
+  music.clubGain.gain.value = music.mode === "club" ? .85 : 0;
+  music.clubGain.connect(masterGain);
+  music.on = true;
+  music.step = 0;
+  music.nextT = a.currentTime + .1;
+  music.timer = setInterval(scheduleMusic, 110);
+}
+function setMusicMode(m) {
+  music.mode = m;
+  if (!music.on || !actx) return;
+  var t = actx.currentTime;
+  music.townGain.gain.setTargetAtTime(m === "town" ? .9 : 0, t, .6);
+  music.clubGain.gain.setTargetAtTime(m === "club" ? .85 : 0, t, .6);
+}
+
+/* ---------------- FOOTSTEPS (v2.3) ----------------
+   Surface-aware steps, fired by distance walked (see updateActors):
+   rustling noise on grass/sand, a woody knock indoors at home, a
+   click on tile/pavement. Alternating pitch keeps them human. */
+var stepAcc = 0, stepFlip = false, lastPX = -1, lastPY = -1;
+function sfxStep() {
+  if (!sfxOn) return;
+  var a = audio(); if (!a) return;
+  if (a.state === "suspended") { try { a.resume(); } catch (e) {} }
+  sfxCounts.step++;
+  var p = PLACES[S.place], surf;
+  if (p.theme === "beach") surf = "sand";
+  else if (p.kind === "outdoor") surf = p.theme === "city" ? "pave" : "grass";
+  else surf = (p.theme === "home" || p.theme === "cafe") ? "wood" : "tile";
+  stepFlip = !stepFlip;
+  var t = a.currentTime;
+  if (surf === "grass") noiseHit(t, .055, .045, sfxBus, "lowpass", stepFlip ? 540 : 430);
+  else if (surf === "sand") noiseHit(t, .07, .04, sfxBus, "lowpass", stepFlip ? 860 : 740);
+  else if (surf === "wood") tone(stepFlip ? 208 : 178, t, .06, "triangle", .05, sfxBus);
+  else tone(stepFlip ? 336 : 292, t, .035, "square", .02, sfxBus);
 }
 
 /* ---------------- LPC pixel sprites (v1.9) ----------------
@@ -1332,7 +1488,7 @@ function collectAllowance() {
   if (S.daily.bonus) { toast("Allowance already collected today — come back tomorrow 🏦"); sfx("error"); return; }
   var amount = 150 + Math.floor(Math.random() * 251);
   S.coins += amount; S.daily.bonus = true;
-  updateHud(); save(); sfx("coin");
+  updateHud(); save(); sfx("ching");
   burst(.5, .8, "#ffc247", 18);
   toast("Daily allowance: +" + amount + " coins 🏦");
   say(S.player.name, "Allowance day! +" + amount + " coins 🏦", player.x, player.y - .12);
@@ -2023,8 +2179,14 @@ function updateActors(dt) {
     if (player.actionT > dur) { player.action = null; player.actionT = 0; }
   }
   player.moving = stepActor(player, dt, player.speed, .013);
-  if (player.moving) { if (Math.random() < .10) sfx("step"); }
-  else player.walk = 0;
+  /* distance-based footsteps on the local surface (v2.3) */
+  if (lastPX >= 0) {
+    stepAcc += Math.hypot(player.x - lastPX, player.y - lastPY);
+    if (player.moving && stepAcc > .05) { stepAcc = 0; sfxStep(); }
+    if (!player.moving) stepAcc = 0;
+  }
+  lastPX = player.x; lastPY = player.y;
+  if (!player.moving) player.walk = 0;
 
   /* Ash (v0.7): trail just behind the player; settle when they stop.
      In iso rooms he steers around furniture (v1.5). */
@@ -2582,7 +2744,9 @@ function goTo(place) {
       setTimeout(function () { toast("Your daily allowance is waiting at the counter 💰"); }, 700);
     }
   }
-  renderPeople(); save(); sfx("click");
+  renderPeople(); save();
+  sfx(PLACES[place].kind === "indoor" ? "door" : "click"); /* door chime indoors (v2.3) */
+  setMusicMode(place === "club" ? "club" : "town"); /* Club theme crossfade (v2.3) */
 }
 
 /* ---------------- HUD ---------------- */
@@ -2730,7 +2894,7 @@ function wireBuy() {
       }
       addXP(Math.max(4, Math.round(it.price / 25)));
       qTick("buy1"); qTick("coins2k");
-      updateHud(); save(); sfx("coin");
+      updateHud(); save(); sfx("ching");
       burst(.5, .55, "#ffc247", 18);
       if (sheetKind === "shop") buildShop(it.cat);
       else if (sheetKind === "dealer") buildDealer();
@@ -2948,7 +3112,7 @@ function buildBank() {
 function tradeGems(n, coins) {
   if (S.gems < n) { toast("Not enough gems"); sfx("error"); return; }
   S.gems -= n; S.coins += coins;
-  updateHud(); save(); sfx("coin");
+  updateHud(); save(); sfx("ching");
   toast("+" + fmt(coins) + " coins for " + n + " gem" + (n > 1 ? "s" : ""));
   buildBank();
 }
@@ -3150,8 +3314,26 @@ $("#btnWaveAll").onclick = function () { wave(); };
 $("#soundBtn").onclick = function () {
   sfxOn = !sfxOn;
   this.classList.toggle("off", !sfxOn);
+  if (masterGain && actx) masterGain.gain.setTargetAtTime(sfxOn ? volLevel : 0, actx.currentTime, .03);
   if (sfxOn) sfx("pop");
   toast(sfxOn ? "Sound on" : "Sound off");
+};
+/* volume slider + music start on first interaction (v2.3) */
+$("#volSlider").addEventListener("input", function () {
+  volLevel = this.value / 100;
+  if (masterGain && actx) masterGain.gain.setTargetAtTime(sfxOn ? volLevel : 0, actx.currentTime, .03);
+});
+document.addEventListener("pointerdown", function () { startMusic(); });
+/* test/debug probe for the audio engine state */
+window.__bzAudio = {
+  mode: function () { return music.mode; },
+  playing: function () { return music.on; },
+  ctx: function () { return actx ? actx.state : "none"; },
+  on: function () { return sfxOn; },
+  vol: function () { return masterGain ? Math.round(masterGain.gain.value * 100) / 100 : -1; },
+  town: function () { return music.townGain ? Math.round(music.townGain.gain.value * 100) / 100 : -1; },
+  club: function () { return music.clubGain ? Math.round(music.clubGain.gain.value * 100) / 100 : -1; },
+  counts: function () { return { step: sfxCounts.step, door: sfxCounts.door, ching: sfxCounts.ching }; }
 };
 $("#btnPhoto").onclick = function () {
   photoMode = !photoMode;

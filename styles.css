@@ -34,6 +34,7 @@ h1,h2,h3,h4{font-family:var(--display);margin:0;line-height:1.2}
 .iconbtn:hover{background:#efe8ff}
 .iconbtn.off{color:#c9bfe0}
 .iconbtn svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#volSlider{width:74px;accent-color:var(--violet,#7a5cff);cursor:pointer;flex:0 0 auto}
 .avatar-chip{display:flex;align-items:center;gap:8px;height:40px;padding:0 12px 0 4px;border-radius:999px;background:#f7f3ff;border:1px solid var(--line)}
 .avatar-chip .face{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-family:var(--display);font-weight:700;color:#fff;font-size:15px}
 .avatar-chip .meta{line-height:1.1;text-align:left}
