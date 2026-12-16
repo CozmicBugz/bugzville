@@ -4,9 +4,16 @@ A browser-based social room game with an isometric-style room, walkable avatar, 
 
 ## Get the game
 
+**Just want to play?** Grab a ready-made build from [GitHub Releases](https://github.com/CozmicBugz/bugzville/releases):
+
+- **Linux:** `BugzVille-2.4.0.AppImage` — download, make it executable (`chmod +x`), double-click to play. No install.
+- **Windows:** `BugzVille 2.4.0.exe` — a single portable launcher .exe. Download and double-click; no install, nothing to set up.
+
+Or run it from source:
+
 ```sh
-git clone https://github.com/CozmicBugz/yoworld-social-game.git
-cd yoworld-social-game
+git clone https://github.com/CozmicBugz/bugzville.git
+cd bugzville
 npm install
 npm start
 ```
