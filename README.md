@@ -38,6 +38,8 @@ v0.6: **one shared wallet** — town and My Rooms now spend from the same coin p
 
 v0.7: **Ash by your side** — Ash the dog is now your companion in town: a black-and-tan dog with a red collar and a wagging tail who trots behind you through every place, settles when you stop, sits beside you when you sit, and comes along when you travel. Click him for a bark, hearts, and +2 XP (petting cooldown 10s). The wandering NPC who used to share his name now goes by Asher.
 
+v0.8: **Gone fishing** — a 🎣 Fish action in the dock: cast at the Beach (into the sea) or the Park (new fishing pond), wait for a bite (2–4.5s), and reel in anything from an Old Boot (1c) to a Golden Koi (90c). Catches collect in a saved catch bag; the 🐟 Sell action turns the whole bag into coins at the Market — into the shared wallet, so fishing money spends in your rooms too. +4 XP per catch, +5 per sale. Walking or changing places reels your line in.
+
 ## Run as an Electron app (desktop)
 
 ```sh

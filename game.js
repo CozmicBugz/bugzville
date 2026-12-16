@@ -127,7 +127,7 @@ function blankSave() {
     v: 1, started: false,
     player: { name: "You", skin: SKINS[0], hair: HAIRS[0], shirt: SHIRTS[0] },
     coins: 1500, gems: 10, xp: 0, energy: 100, place: "downtown", outfit: "tee",
-    owned: [], placed: {}, walls: {}, floors: {}, cars: [], activeCar: null,
+    owned: [], placed: {}, walls: {}, floors: {}, cars: [], activeCar: null, catchBag: {},
     lastDay: today(), daily: { quests: {}, bonus: false },
     stats: { visits: 0, waves: 0, dances: 0, drives: 0, chats: 0, purchases: 0, shifts: 0 },
     flags: {}
@@ -149,7 +149,7 @@ function load() {
     S.stats = Object.assign(blankSave().stats, d.stats || {});
     S.daily = Object.assign({ quests: {}, bonus: false }, d.daily || {});
     S.placed = d.placed || {}; S.walls = d.walls || {}; S.floors = d.floors || {};
-    S.cars = d.cars || []; S.owned = d.owned || []; S.flags = d.flags || {};
+    S.cars = d.cars || []; S.owned = d.owned || []; S.flags = d.flags || {}; S.catchBag = d.catchBag || {};
     /* shared wallet (v0.6): town and My Rooms use ONE coin purse */
     try {
       var w = JSON.parse(localStorage.getItem("yoworld-wallet") || "null");
@@ -268,6 +268,69 @@ window.addEventListener("resize", resize);
 var player = { x: .5, y: .78, tx: .5, ty: .78, walk: 0, moving: false, action: null, actionT: 0, speed: .00042 };
 /* Ash (v0.7): the player's black-and-tan dog — follows everywhere */
 var ash = { x: .44, y: .82, walk: 0, moving: false, petAt: 0 };
+
+/* Fishing (v0.8): cast at the Beach or the Park pond, sell at the Market */
+var fishing = null;
+var FISH = [
+  { n: "Old Boot",    ic: "🥾", price: 1,  w: 8 },
+  { n: "Minnow",      ic: "🐟", price: 6,  w: 30 },
+  { n: "Sunny Perch", ic: "🐠", price: 12, w: 25 },
+  { n: "Bluegill",    ic: "🐟", price: 18, w: 18 },
+  { n: "Big Bass",    ic: "🐡", price: 30, w: 12 },
+  { n: "Golden Koi",  ic: "✨", price: 90, w: 7 }
+];
+function startFishing() {
+  if (S.place !== "beach" && S.place !== "park") { toast("No water here — try the Beach or the Park pond 🎣"); return; }
+  if (fishing) { toast("Your line is already in the water…"); return; }
+  fishing = { biteAt: now() + rnd(2000, 4500) };
+  sfx("pop");
+  say(S.player.name, "Fishing… 🎣", player.x, player.y - .12);
+}
+function doCatch() {
+  var total = 0, i;
+  for (i = 0; i < FISH.length; i++) total += FISH[i].w;
+  var roll = Math.random() * total, f = FISH[0];
+  for (i = 0; i < FISH.length; i++) { roll -= FISH[i].w; if (roll <= 0) { f = FISH[i]; break; } }
+  S.catchBag[f.n] = (S.catchBag[f.n] || 0) + 1;
+  fishing = null;
+  burst(player.x + .06, player.y - .04, "#8fe0ef", 12);
+  sfx("coin");
+  say(S.player.name, "Caught a " + f.n + "! " + f.ic + " (" + f.price + "c at the Market)", player.x, player.y - .12);
+  addXP(4);
+  save();
+}
+function catchCount() {
+  var n = 0; for (var k2 in S.catchBag) n += S.catchBag[k2];
+  return n;
+}
+function sellCatch() {
+  if (S.place !== "market") { toast("Sell your catch at the Market 🛒"); return; }
+  if (!catchCount()) { toast("Your catch bag is empty — go fishing first 🎣"); return; }
+  var total = 0;
+  FISH.forEach(function (f) { total += (S.catchBag[f.n] || 0) * f.price; });
+  var n = catchCount();
+  S.catchBag = {};
+  S.coins += total;
+  updateHud();
+  addXP(5);
+  sfx("coin");
+  toast("Sold " + n + " catch for +" + total + " coins 🐟");
+  say(S.player.name, "Sold my catch! +" + total + " coins", player.x, player.y - .12);
+  save();
+}
+function drawFishing(t) {
+  if (!fishing) return;
+  var px = player.x * W, py = player.y * H;
+  var bx, by;
+  if (S.place === "beach") { bx = px + W * .05; by = H * .40 + Math.sin(t * .003) * 3; }
+  else { bx = W * .68; by = (H * .42 + 20 + 92) + Math.sin(t * .003) * 3; }
+  ctx.strokeStyle = "#6b4a3a"; ctx.lineWidth = 3; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(px + 10, py - 34); ctx.lineTo(px + 34, py - 58); ctx.stroke();
+  ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(px + 34, py - 58); ctx.quadraticCurveTo((px + 34 + bx) / 2, Math.min(py - 58, by) - 26, bx, by); ctx.stroke();
+  ellipse(bx, by, 5, 5, "#e5484d");
+  ellipse(bx, by - 2.5, 5, 2.6, "#ffffff");
+}
 var npcs = [], particles = [], speech = null;
 var camZoom = 1, photoMode = false, editMode = false, editGhost = null;
 var lastT = performance.now();
@@ -519,6 +582,11 @@ function drawOutdoor(theme, t) {
     for (var s = 0; s < 10; s++) ctx.fillRect(0, hz + 8 + s * 26, W, 8);
   }
   if (theme === "park") {
+    /* the fishing pond (v0.8) */
+    ellipse(W * .68, hz + 96, W * .13, 34, "#3d7ea6");
+    ellipse(W * .68, hz + 92, W * .115, 28, "#57a8cf");
+    ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(W * .68, hz + 92, W * .09, 20, 0, 0, 6.29); ctx.stroke();
     for (var p = 0; p < 7; p++) {
       var tx = (p + .5) * W / 7 + Math.sin(p) * 12, ty = hz + 18 + (p % 3) * 24;
       ctx.fillStyle = "#2f5a3f"; ctx.fillRect(tx - 3, ty - 26, 6, 26);
@@ -889,6 +957,7 @@ function draw(t) {
   }
 
   if (place.kind === "outdoor" && place.theme !== "beach") drawSnow(t);
+  drawFishing(t);
   updateParticles(dt);
   updateActors(dt);
   updateSpeech();
@@ -909,6 +978,7 @@ function updateParticles(dt) {
 }
 
 function updateActors(dt) {
+  if (fishing && now() >= fishing.biteAt) doCatch();
   if (player.action) {
     player.actionT += dt;
     var dur = player.action === "wave" ? 1400 : player.action === "dance" ? 4000 : Infinity;
@@ -1067,6 +1137,7 @@ stage.addEventListener("pointerdown", function (e) {
   }
 
   /* 3) walk */
+  fishing = null;
   var indoor = PLACES[S.place].kind === "indoor";
   player.tx = clamp(p.x, .05, .95);
   player.ty = clamp(p.y, indoor ? .45 : .44, .95);
@@ -1224,6 +1295,7 @@ function drive() {
 /* ---------------- NAV ---------------- */
 function goTo(place) {
   if (!PLACES[place]) return;
+  fishing = null;
   S.place = place;
   var p = PLACES[place];
   player.x = player.tx = (p.wx[0] + p.wx[1]) / 2;
@@ -1726,6 +1798,8 @@ $("#actDance").onclick = function () { dance(); };
 $("#actSit").onclick = function () { sitAction(); };
 $("#actSleep").onclick = function () { sleepButton(); };
 $("#actDrive").onclick = function () { drive(); };
+$("#actFish").onclick = function () { startFishing(); };
+$("#actSell").onclick = function () { sellCatch(); };
 
 $("#soundBtn").onclick = function () {
   sfxOn = !sfxOn;
