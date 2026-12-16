@@ -168,7 +168,7 @@ button { cursor: pointer; }
 .theme-btn{height:38px;border:0;border-radius:20px;background:rgba(255,255,255,.82);color:#5d6478;box-shadow:0 4px 12px rgba(48,66,74,.12);font-size:12px;font-weight:800;padding:0 12px}
 .theme-btn.active{background:#7757c9;color:#fff}
 .theme-item{display:none}
-.room.theme-galaxy .theme-item.t-galaxy,.room.theme-cozy .theme-item.t-cozy,.room.theme-gamer .theme-item.t-gamer,.room.theme-christmas .theme-item.t-christmas{display:block}
+.room.theme-galaxy .theme-item.t-galaxy,.room.theme-cozy .theme-item.t-cozy,.room.theme-gamer .theme-item.t-gamer,.room.theme-christmas .theme-item.t-christmas,.room.theme-beach .theme-item.t-beach,.room.theme-cabin .theme-item.t-cabin{display:block}
 .string-lights{display:none;position:absolute;z-index:6;left:8%;right:8%;top:6%;height:26px;border-top:3px solid rgba(40,30,60,.35);border-radius:50%}
 .string-lights i{position:absolute;top:2px;width:11px;height:11px;border-radius:50%;background:#ffe9a3;box-shadow:0 0 12px #ffd76a}
 .string-lights i:nth-child(1){left:6%}.string-lights i:nth-child(2){left:18%;top:8px}.string-lights i:nth-child(3){left:31%;top:11px}.string-lights i:nth-child(4){left:44%;top:12px}.string-lights i:nth-child(5){left:57%;top:11px}.string-lights i:nth-child(6){left:70%;top:8px}.string-lights i:nth-child(7){left:83%;top:4px}.string-lights i:nth-child(8){left:94%}
@@ -255,6 +255,32 @@ button { cursor: pointer; }
 .room.theme-sunset .sun{width:58px;height:58px;left:44%;top:38%;background:#ffd76a;box-shadow:0 0 28px #ffb347}
 .room.theme-sunset .rug{background:linear-gradient(135deg,#f2d38a 0 25%,#eec27a 26% 50%,#f2d38a 51% 75%,#eec27a 76%)}
 .room.theme-sunset .sofa-back,.room.theme-sunset .sofa-seat{background:#3f8f8a;border-color:#2f6f6c}
+
+/* ===== v1.3: Beach House + Cozy Cabin themes ===== */
+.room.theme-beach{background:linear-gradient(180deg,#7ec8e3 0 8%,#f2dfae 8% 100%)}
+.room.theme-beach .wall{background:linear-gradient(135deg,#fdf3d8,#f7e3ac 75%,#efd394);border-bottom-color:#c9a86a}
+.room.theme-beach .sky{background:linear-gradient(#4db2e8 0,#8fd8f2 60%,#d8f4ff)}
+.room.theme-beach .sun{width:52px;height:52px;left:40%;top:30%;background:#ffd94e;box-shadow:0 0 30px #ffb347}
+.room.theme-beach .floor{background:linear-gradient(135deg,#e8cf9e,#dec084 55%,#d2ae72)}
+.room.theme-beach .rug{background:repeating-linear-gradient(90deg,#57b8c9 0 26px,#fff 26px 40px,#f28ba8 40px 60px,#fff 60px 74px)}
+.room.theme-beach .sofa-back,.room.theme-beach .sofa-seat{background:#ff8f6b;border-color:#e06f4e}
+.room.theme-beach .fridge-top,.room.theme-beach .fridge-door{background:#bfe8ef;border-color:#8fc3cf}
+.umbrella{right:18%;bottom:16%;width:130px;height:150px}
+.umb-canopy{position:absolute;left:0;top:0;width:130px;height:56px;border-radius:130px 130px 0 0;background:repeating-linear-gradient(90deg,#f28ba8 0 22px,#fff 22px 44px);border:4px solid #e06f8e;border-bottom:0}
+.umb-pole{position:absolute;left:61px;top:52px;width:7px;height:96px;background:#a4713f;border-radius:3px}
+.room.theme-cabin{background:linear-gradient(180deg,#3a2a20 0 8%,#5d4230 8% 100%)}
+.room.theme-cabin .wall{background:repeating-linear-gradient(0deg,#8a6242 0 30px,#7a5638 30px 32px);border-bottom-color:#4c3520}
+.room.theme-cabin .sky{background:linear-gradient(#1d2f4a 0,#2c4a6b 60%,#3d6488)}
+.room.theme-cabin .moon{width:34px;height:34px;left:58%;top:26%;background:#fdf3d0;box-shadow:0 0 18px #ffe9a8}
+.room.theme-cabin .floor{background:linear-gradient(135deg,#6f4e30,#5f4228 55%,#523a22)}
+.room.theme-cabin .rug{background:repeating-linear-gradient(90deg,#b04038 0 30px,#7d2d28 30px 44px,#e0b184 44px 52px)}
+.room.theme-cabin .sofa-back,.room.theme-cabin .sofa-seat{background:#8a5a34;border-color:#6f4525}
+.room.theme-cabin .fridge-top,.room.theme-cabin .fridge-door{background:#a8b39a;border-color:#7d8a6e}
+.woodstove{right:6%;bottom:30%;width:86px;height:150px}
+.stove-pipe{position:absolute;left:36px;top:0;width:14px;height:64px;background:#3a3a44;border-radius:4px}
+.stove-box{position:absolute;left:0;bottom:0;width:86px;height:92px;border-radius:10px;background:#43434e;border:5px solid #2c2c34}
+.stove-box:before{content:"";position:absolute;left:14px;top:16px;right:14px;height:44px;border-radius:7px;background:#1d150f;border:3px solid #5a5a68}
+.stove-fire{position:absolute;left:50%;bottom:22px;width:22px;height:30px;transform:translateX(-50%);border-radius:50% 50% 50% 50%/62% 62% 38% 38%;background:radial-gradient(circle at 50% 78%,#ffe27a 0 24%,#ff9a3d 48%,#e4572e 78%);animation:flameFlicker .7s ease-in-out infinite alternate}
 .npc.leo{left:auto;right:20%;bottom:22%}
 .leo-hair{background:#2f2a33!important}.leo-hair:after{display:none}
 .leo-shirt{background:#5b7fb8!important}

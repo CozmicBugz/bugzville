@@ -269,11 +269,13 @@ const THEMES = {
   gamer: "Gamer Hangout",
   christmas: "Christmas Cozy Room",
   sunset: "Sunset Beach Room",
+  beach: "Beach House",
+  cabin: "Cozy Cabin",
 };
 function setTheme(name, announce = true) {
   if (!THEMES[name]) name = "galaxy";
   currentTheme = name;
-  room.classList.remove("theme-galaxy", "theme-cozy", "theme-gamer", "theme-christmas", "theme-sunset");
+  room.classList.remove("theme-galaxy", "theme-cozy", "theme-gamer", "theme-christmas", "theme-sunset", "theme-beach", "theme-cabin");
   room.classList.add(`theme-${name}`);
   $$(".theme-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.theme === name));
   visitedThemes.add(name);

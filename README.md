@@ -48,6 +48,8 @@ v1.1: **Point-and-click world** — the Actions dock buttons are gone; the world
 
 v1.2: **Real houses on the street** — three of the Neighborhood's houses get name plates and working doors: **Your House**, **Mia's House**, and **Leo's House**. Click (or right-click → Go inside) to visit. Mia and Leo are home when you drop by — Mia's place is seeded with a pink sofa, rug, bookshelf, and plant; Leo's with a mint sofa, big TV, table, and lamp — and you can chat with them like any town friend.
 
+v1.3: **Two new room themes** — My Rooms grows to seven themes: **🏖️ Beach House** (sandy walls, bright aqua sky, striped beach rug, coral sofa, and a striped beach umbrella) and **🪵 Cozy Cabin** (log-panel walls, night-forest window, plaid rug, brown sofa, and a wood stove with a real flickering fire). Both work in every room, Kitchen fridge included. The theme quest now reads "Visit 5 room themes" since there are more than five to see.
+
 ## Run as an Electron app (desktop)
 
 ```sh
