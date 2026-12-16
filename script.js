@@ -1527,8 +1527,9 @@ function initRoomSprites() {
    Party: friends at 30+ hearts in the town save visit the iso rooms
    as LPC sprites, wander, and compliment the decor in the chat
    bubble. Photo: the iso canvas rasterises to a framed PNG; the
-   Yard is a DOM scene and the preload exposes no capture IPC, so
-   photos honestly snap indoors only. */
+   Yard is a DOM scene, so since v2.11.1 main captures the room's
+   rect of the real window (bz:captureRect) and the PNG goes
+   through the same frame + download finisher. */
 let roomsParty = null;
 const ROOM_GUESTS = {
   Nora:  { g: "f", skinI: 3, hairI: 0, hs: "plain",    torso: "torso_tshirt_f_c3" },
@@ -1567,12 +1568,8 @@ async function startRoomsParty() {
   showToast("Party started! 🎉 " + names.join(", ") + " came over");
 }
 $("#partyButton").addEventListener("click", startRoomsParty);
-function roomsCapture() {
-  if (!isoHandlesRoom() || !isoCv) { showToast("Photos snap in the indoor rooms 📷 — head inside!"); return false; }
-  const out = document.createElement("canvas");
-  out.width = isoCv.width; out.height = isoCv.height;
+function roomsSavePNG(out) {
   const octx = out.getContext("2d");
-  octx.drawImage(isoCv, 0, 0);
   const u = out.width / 900, bw = Math.max(10, Math.round(14 * u));
   octx.strokeStyle = "#ffffff"; octx.lineWidth = bw;
   octx.strokeRect(bw / 2, bw / 2, out.width - bw, out.height - bw);
@@ -1587,6 +1584,58 @@ function roomsCapture() {
   document.body.appendChild(a); a.click(); a.remove();
   showToast("Photo saved 📸");
   return a.href.length;
+}
+function roomsCapture() {
+  if (isoHandlesRoom() && isoCv) {
+    const out = document.createElement("canvas");
+    out.width = isoCv.width; out.height = isoCv.height;
+    out.getContext("2d").drawImage(isoCv, 0, 0);
+    return roomsSavePNG(out);
+  }
+  if (currentRoomName === "yard") return yardCapture();
+  showToast("Photos snap in the indoor rooms 📷 — head inside!");
+  return false;
+}
+/* v2.11.1: the Yard is a DOM scene — no canvas to rasterise. Main
+   captures the room's rect of the real window (bz:captureRect via
+   the preload) and the PNG flows through the same frame + download
+   finisher as the iso rooms. Photo mode comes off for the shot so
+   its CSS frame/filter don't bake in (the finisher draws the frame,
+   exactly like the canvas photos), and the chat bubble hides — it
+   never appears in the canvas photos either. */
+async function yardCapture() {
+  if (!window.yoworldApp || !window.yoworldApp.captureRect) { showToast("Yard photos need the desktop app 📷"); return false; }
+  const wasPhoto = room.classList.contains("photo-mode");
+  const bubbleShown = chatBubble.classList.contains("show");
+  if (wasPhoto) room.classList.remove("photo-mode");
+  if (bubbleShown) chatBubble.classList.remove("show");
+  /* UI chrome that overlaps the room rect hides for the shot — the
+     canvas photos contain scene only, so the Yard photo must too.
+     visibility (not display) so the room's rect cannot move. */
+  const chrome = [".scene-toolbar", "#toast"].map((s) => $(s)).filter(Boolean);
+  const chromeVis = chrome.map((el) => el.style.visibility);
+  chrome.forEach((el) => { el.style.visibility = "hidden"; });
+  try {
+    /* let the hidden chrome actually leave the compositor — the Yard
+       has no render loop pushing frames, so rAF alone can resolve
+       before the new state is presented; a short settle is reliable */
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    await new Promise((r) => setTimeout(r, 400));
+    const b = room.getBoundingClientRect();
+    const url = await window.yoworldApp.captureRect({ x: b.left, y: b.top, width: b.width, height: b.height });
+    if (!url) { showToast("Photo didn't come out 📷 — try again!"); return false; }
+    const img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+    const out = document.createElement("canvas");
+    out.width = img.naturalWidth; out.height = img.naturalHeight;
+    out.getContext("2d").drawImage(img, 0, 0);
+    return roomsSavePNG(out);
+  } catch { showToast("Photo didn't come out 📷 — try again!"); return false; }
+  finally {
+    chrome.forEach((el, i) => { el.style.visibility = chromeVis[i]; });
+    if (wasPhoto) room.classList.add("photo-mode");
+    if (bubbleShown) chatBubble.classList.add("show");
+  }
 }
 window.__bzRoomsPhoto = { capture: roomsCapture };
 $("#photoSaveButton").addEventListener("click", roomsCapture);

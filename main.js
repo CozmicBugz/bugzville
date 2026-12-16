@@ -5,6 +5,28 @@ const path = require("path");
    version labels in the UI come from here, never a hard-coded string) */
 ipcMain.on("bz:version", (e) => { e.returnValue = app.getVersion(); });
 
+/* photo capture for DOM scenes (v2.11.1): the My Rooms Yard is a CSS
+   scene with no canvas to rasterise, so the renderer asks main to
+   capture that rect of the real window. The PNG comes back as a data
+   URL and the renderer frames + downloads it through the exact same
+   path as the canvas photos. Any failure returns null and the game
+   carries on. */
+ipcMain.handle("bz:captureRect", async (e, rect) => {
+  try {
+    if (!rect || !(rect.width > 0) || !(rect.height > 0)) return null;
+    const img = await e.sender.capturePage({
+      x: Math.max(0, Math.round(rect.x)),
+      y: Math.max(0, Math.round(rect.y)),
+      width: Math.round(rect.width),
+      height: Math.round(rect.height),
+    });
+    return img.toDataURL();
+  } catch (err) {
+    console.log("[photo] capturePage failed:", err && err.message);
+    return null;
+  }
+});
+
 /* ---------------- auto-update (v2.9.0) ----------------
    Packaged builds only: check the GitHub Releases feed shortly after
    launch, download in the background, and let the game offer a

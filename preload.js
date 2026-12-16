@@ -14,4 +14,7 @@ contextBridge.exposeInMainWorld("yoworldApp", {
      shows the banner and calls installUpdate from its button */
   onUpdate: (cb) => { try { ipcRenderer.on("bz:update", (e, payload) => cb(payload)); } catch (e) {} },
   installUpdate: () => { try { ipcRenderer.send("bz:installUpdate"); } catch (e) {} },
+  /* photo capture for DOM scenes (v2.11.1): resolves to a PNG data
+     URL of the given page rect, or null when capture is unavailable */
+  captureRect: (rect) => { try { return ipcRenderer.invoke("bz:captureRect", rect); } catch (e) { return Promise.resolve(null); } },
 });
