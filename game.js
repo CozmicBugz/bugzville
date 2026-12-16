@@ -609,7 +609,7 @@ function ellipse(x, y, rx, ry, color) {
   ctx.ellipse(x, y, Math.max(.1, rx), Math.max(.1, ry), 0, 0, Math.PI * 2); ctx.fill();
 }
 
-function drawAsh(x, y, s, t) {
+function drawAshFlat(x, y, s, t) {
   var sitting = player.action === "sit" && !player.moving;
   ctx.fillStyle = "rgba(0,0,0,.18)";
   ctx.beginPath(); ctx.ellipse(x, y + 2, 20 * s, 5 * s, 0, 0, 6.29); ctx.fill();
@@ -641,7 +641,7 @@ function drawAsh(x, y, s, t) {
   ctx.fillText("Ash", x, y + 14 * s);
 }
 
-function drawPerson(x, y, s, look, opts) {
+function drawPersonFlat(x, y, s, look, opts) {
   opts = opts || {};
   var hair = opts.hair || look.hair, skin = opts.skin || look.skin;
   var shirt = opts.shirt || look.shirt, style = opts.style || "tee";
@@ -707,6 +707,180 @@ function drawPerson(x, y, s, look, opts) {
     ctx.fillText(opts.accessory, 0, (opts.accY !== undefined ? opts.accY : -46) * s);
   }
   ctx.restore();
+}
+
+/* ---------------- LPC pixel sprites (v1.9) ----------------
+   People (and Ash) are now drawn from Liberated Pixel Cup sprite
+   layers in assets/lpc/ (see CREDITS.md). Each character's layers are
+   composited once into a cached 576x320 sheet: rows 0-3 are the walk
+   cycle (up/left/down/right, 9 frames of 64px), row 4 is the sit
+   pose, one frame per direction. The Closet axes map onto layer
+   variants: skin tone -> body/head variant, hair style+colour ->
+   hair variant, outfit+shirt -> torso/legs variants. Layers are
+   palette variants generated from Jacob's SKINS/HAIRS/SHIRTS hexes.
+   If a sheet's layers have not loaded yet (or a file is missing),
+   drawing falls back to the old code-drawn bodies. */
+var LPC_DIR_ROW = { up: 0, left: 1, down: 2, right: 3 };
+var LPC_GARMENT = SHIRTS.concat(["#4a7fd6", "#b79cff"]); /* c0..c9 — mirrors the asset generator */
+var LPC_NPC_GENDER = { Mia: "f", Leo: "m", Asher: "m", Nora: "f", Pip: "f", Junie: "f", Marco: "m", Tess: "f", Otis: "m", Wren: "f", Dax: "m", Lola: "f" };
+var lpcImgs = {}, lpcSheets = {}, lpcBad = {};
+function lpcImg(name) {
+  var im = lpcImgs[name];
+  if (!im) {
+    im = new Image();
+    im.onerror = function () { lpcBad[name] = 1; };
+    im.src = "assets/lpc/" + name;
+    lpcImgs[name] = im;
+  }
+  return im;
+}
+function lpcSpec(look, opts) {
+  var outfit = opts.style || "tee";
+  var g = opts.gender || (look.name && LPC_NPC_GENDER[look.name]) || (outfit === "dress" ? "f" : "m");
+  if (outfit === "dress") g = "f";
+  /* garment colour: dress/suit/denim wear their outfit colour (passed
+     in as opts.shirt); the casual outfits wear the Closet shirt colour */
+  var gHex = (outfit === "dress" || outfit === "suit" || outfit === "denim") ? (opts.shirt || look.shirt) : look.shirt;
+  var gi = LPC_GARMENT.indexOf(gHex); if (gi < 0) gi = 0;
+  var skinI = SKINS.indexOf(look.skin); if (skinI < 0) skinI = 0;
+  var hairI = HAIRS.indexOf(look.hair); if (hairI < 0) hairI = 0;
+  var hsMap = { classic: "plain", long: "long", ponytail: "ponytail", bun: "bun", mohawk: "mohawk", bald: "bald" };
+  var torso, legs = null;
+  if (outfit === "dress") torso = "dress_c" + gi;
+  else if (outfit === "suit") torso = "torso_formal_" + g + "_c" + gi;
+  else if (outfit === "swim") torso = "torso_sleeveless_" + g + "_c" + gi;
+  else if (outfit === "hoodie" || outfit === "denim" || outfit === "pjs") torso = "torso_long_" + g + "_c" + gi;
+  else torso = "torso_tshirt_" + g + "_c" + gi;
+  if (outfit === "suit") legs = "legs_formal_" + g + "_p0";
+  else if (outfit === "shorts") legs = "legs_shorts_" + g + "_sh0";
+  else if (outfit === "swim") { var shi = SHIRTS.indexOf(gHex); legs = "legs_shorts_" + g + "_sh" + (shi < 0 ? 1 : shi + 1); }
+  else if (outfit === "pjs") legs = "legs_pants_" + g + "_p1";
+  else if (outfit !== "dress") legs = "legs_pants_" + g + "_p0";
+  return { g: g, skinI: skinI, hairI: hairI, hs: hsMap[opts.hairStyle || "classic"] || "plain", torso: torso, legs: legs };
+}
+function lpcLayers(spec) {
+  var names = [];
+  if (spec.hs === "ponytail") names.push("hair_ponybg_h" + spec.hairI + ".png");
+  names.push("body_" + spec.g + "_s" + spec.skinI + ".png");
+  if (spec.legs) names.push(spec.legs + ".png");
+  names.push("shoes_" + spec.g + ".png");
+  names.push(spec.torso + ".png");
+  names.push("head_" + spec.g + "_s" + spec.skinI + ".png");
+  if (spec.hs === "ponytail") names.push("hair_ponyfg_h" + spec.hairI + ".png");
+  else if (spec.hs !== "bald") names.push("hair_" + spec.hs + "_h" + spec.hairI + ".png");
+  return names;
+}
+function lpcSheet(spec) {
+  var key = spec.g + "|" + spec.skinI + "|" + spec.hairI + "|" + spec.hs + "|" + spec.torso + "|" + spec.legs;
+  if (lpcSheets[key]) return lpcSheets[key];
+  var names = lpcLayers(spec), imgs = [];
+  for (var i = 0; i < names.length; i++) {
+    if (lpcBad[names[i]]) return null;
+    var im = lpcImg(names[i]);
+    if (!im.complete || !im.naturalWidth) return null; /* still loading: flat fallback this frame */
+    imgs.push(im);
+  }
+  var cv = document.createElement("canvas");
+  cv.width = 576; cv.height = 320;
+  var c2 = cv.getContext("2d");
+  for (var j = 0; j < imgs.length; j++) c2.drawImage(imgs[j], 0, 0);
+  lpcSheets[key] = cv;
+  return cv;
+}
+function lpcPreload() {
+  var names = [], g, i, j;
+  for (var a = 0; a < 2; a++) {
+    g = a ? "f" : "m";
+    for (i = 0; i < SKINS.length; i++) { names.push("body_" + g + "_s" + i + ".png"); names.push("head_" + g + "_s" + i + ".png"); }
+    names.push("shoes_" + g + ".png");
+    for (j = 0; j < LPC_GARMENT.length; j++) {
+      names.push("torso_tshirt_" + g + "_c" + j + ".png");
+      names.push("torso_long_" + g + "_c" + j + ".png");
+      names.push("torso_formal_" + g + "_c" + j + ".png");
+      names.push("torso_sleeveless_" + g + "_c" + j + ".png");
+      names.push("legs_pants_" + g + "_p0.png"); names.push("legs_pants_" + g + "_p1.png");
+      names.push("legs_formal_" + g + "_p0.png");
+    }
+    for (j = 0; j <= SHIRTS.length; j++) names.push("legs_shorts_" + g + "_sh" + j + ".png");
+  }
+  for (j = 0; j < LPC_GARMENT.length; j++) names.push("dress_c" + j + ".png");
+  var styles = ["plain", "long", "bun", "mohawk"];
+  for (i = 0; i < HAIRS.length; i++) {
+    for (j = 0; j < styles.length; j++) names.push("hair_" + styles[j] + "_h" + i + ".png");
+    names.push("hair_ponyfg_h" + i + ".png"); names.push("hair_ponybg_h" + i + ".png");
+  }
+  names.push("ash.png");
+  for (i = 0; i < names.length; i++) lpcImg(names[i]);
+}
+function drawPersonSprite(x, y, s, look, opts) {
+  var sheet = lpcSheet(lpcSpec(look, opts));
+  if (!sheet) return false;
+  var dir = LPC_DIR_ROW[opts.face || "down"];
+  if (dir === undefined) dir = 2;
+  var sitting = opts.action === "sit";
+  var row = sitting ? 4 : dir, col = 0;
+  if (!sitting && opts.moving) col = 1 + (Math.floor((opts.walk || 0) * 1.15) % 8);
+  var D = 58 * s, bounce = 0;
+  if (!opts.moving && !sitting) {
+    if (opts.action === "wave") bounce = -Math.abs(Math.sin((opts.actionT || 0) * .012)) * 2.2 * s;
+    else if (opts.action === "dance") bounce = -Math.abs(Math.sin((opts.actionT || 0) * .014)) * 3.2 * s;
+  }
+  shadow(x, y + 2, 13 * s, .16);
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(sheet, col * 64, row * 64, 64, 64, x - D / 2, y - D + 5 * s + bounce, D, D);
+  ctx.restore();
+  /* accessories stay as emoji overlays, re-anchored to the sprite's head */
+  if (opts.accessory) {
+    var ay = (opts.accY !== undefined ? opts.accY : -46);
+    var sy = ay <= -40 ? ay * 1.09 : ay * 0.84;
+    ctx.save();
+    ctx.font = Math.round((opts.accSize || 15) * s) + "px serif";
+    ctx.textAlign = "center";
+    ctx.fillText(opts.accessory, x, y + sy * s + bounce);
+    ctx.restore();
+  }
+  return true;
+}
+function drawPerson(x, y, s, look, opts) {
+  opts = opts || {};
+  if (!drawPersonSprite(x, y, s, look, opts)) drawPersonFlat(x, y, s, look, opts);
+}
+/* Ash's sprite: bluecarrot16's LPC dog, recoloured black-and-tan.
+   Sheet is 4x5 cells of 32px: rows right/back/front/left/front-idle;
+   cols 0-2 walk, col 3 = lying (side rows), sitting (front/back). */
+var ashImg = null, ashImgBad = false;
+function drawAsh(x, y, s, t) {
+  if (!ashImg && !ashImgBad) {
+    ashImg = new Image();
+    ashImg.onerror = function () { ashImgBad = true; };
+    ashImg.src = "assets/lpc/ash.png";
+  }
+  if (!ashImg || !ashImg.complete || !ashImg.naturalWidth) { drawAshFlat(x, y, s, t); return; }
+  var face = ash.face || "down";
+  var sitting = player.action === "sit" && !player.moving;
+  var row, col;
+  if (sitting) {
+    if (face === "up") { row = 1; col = 3; }
+    else if (face === "down") { row = 4; col = 2; }
+    else if (face === "left") { row = 3; col = 3; }
+    else { row = 0; col = 3; }
+  } else {
+    row = face === "right" ? 0 : face === "up" ? 1 : face === "left" ? 3 : 2;
+    if (face === "down" && !ash.moving) row = 4;
+    col = ash.moving ? Math.floor(ash.walk * .45) % 3 : 0;
+  }
+  var D = 52 * s;
+  ctx.fillStyle = "rgba(0,0,0,.18)";
+  ctx.beginPath(); ctx.ellipse(x, y + 2, 20 * s, 5 * s, 0, 0, 6.29); ctx.fill();
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(ashImg, col * 32, row * 32, 32, 32, x - D / 2, y - D + 4 * s, D, D);
+  ctx.restore();
+  ctx.fillStyle = "rgba(255,255,255,.85)";
+  ctx.font = "700 " + Math.round(10 * s) + "px Nunito, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("Ash", x, y + 14 * s);
 }
 
 /* --- scenes --- */
@@ -951,6 +1125,11 @@ function stepActor(a, dt, speed, walkRate) {
   var st = Math.min(d, speed * dt);
   a.x += dx / d * st; a.y += dy / d * st;
   a.walk += dt * walkRate;
+  /* facing for the LPC sprites (v1.9): judge direction on screen, so
+     convert world deltas through the iso projection in iso rooms */
+  var sdx = dx, sdy = dy;
+  if (isIso()) { sdx = dx - dy; sdy = (dx + dy) * .5; }
+  a.face = Math.abs(sdx) > Math.abs(sdy) ? (sdx > 0 ? "right" : "left") : (sdy > 0 ? "down" : "up");
   return true;
 }
 function setActorTarget(a, x, y) {
@@ -1439,7 +1618,7 @@ function draw(t) {
       }
     } else if (o.t === "npc") {
       var n = o.n;
-      drawPerson(o.sp.x, o.sp.y, k * 1.05, n, { walk: n.walk, action: n.action, actionT: n.actionT, hairStyle: n.hairStyle });
+      drawPerson(o.sp.x, o.sp.y, k * 1.05, n, { walk: n.walk, action: n.action, actionT: n.actionT, hairStyle: n.hairStyle, face: n.face, moving: n.moving });
       if (n.pendingOrder) {
         ctx.font = Math.round(17 * k) + "px serif";
         ctx.textAlign = "center";
@@ -1457,7 +1636,7 @@ function draw(t) {
       drawPerson(o.sp.x, o.sp.y, k * 1.15,
         { skin: S.player.skin, hair: S.player.hair, shirt: S.player.shirt },
         { style: S.outfit, shirt: outfit ? outfit.c : S.player.shirt, walk: player.walk, action: player.action, actionT: player.actionT,
-          hairStyle: S.player.hairStyle, accessory: accDef ? accDef.acc : null, accY: accDef ? accYOffset(accDef.id) : -46, accSize: accDef && accDef.id === "acc-phones" ? 18 : 15 });
+          hairStyle: S.player.hairStyle, face: player.face, moving: player.moving, accessory: accDef ? accDef.acc : null, accY: accDef ? accYOffset(accDef.id) : -46, accSize: accDef && accDef.id === "acc-phones" ? 18 : 15 });
       ctx.font = "900 " + Math.round(11.5 * k) + "px Nunito, sans-serif";
       ctx.textAlign = "center"; ctx.fillStyle = "rgba(27,20,48,.78)";
       ctx.fillText(S.player.name, o.sp.x, o.sp.y + 12 * k);
@@ -1565,6 +1744,9 @@ function updateActors(dt) {
     else if (!blockedAt(ash.x, any)) ash.y = any;
     ash.walk += dt * .02;
     ash.moving = true;
+    var asdx = adx, asdy = ady;
+    if (isIso()) { asdx = adx - ady; asdy = (adx + ady) * .5; }
+    ash.face = Math.abs(asdx) > Math.abs(asdy) ? (asdx > 0 ? "right" : "left") : (asdy > 0 ? "down" : "up");
   } else {
     ash.moving = false;
   }
@@ -2776,6 +2958,7 @@ $("#startBtn").onclick = function () {
 };
 
 /* ---------------- BOOT ---------------- */
+lpcPreload();
 function startGame() {
   $("#app").hidden = false;
   resize();
