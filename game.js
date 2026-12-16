@@ -4199,6 +4199,120 @@ $("#startBtn").onclick = function () {
   startGame();
 };
 
+/* ---------------- MAIN MENU (v2.10) ---------------- */
+/* The menu is the first screen on launch, for new and returning
+   players alike. VERSIONS is the in-game changelog — one entry per
+   released version, notes condensed from the README version history.
+   CREDITS_MD is CREDITS.md embedded verbatim so the LPC sprite
+   attributions are readable without leaving the game. */
+var VERSIONS = [
+  { v: "2.10.0", t: "Main menu", n: "The game opens on a main menu now: Play (or Continue, when you already have a character), this Version History browser, and a Credits page for the sprite artists. The version label still comes live from the app itself, never typed by hand." },
+  { v: "2.9.0", t: "Auto-update", n: "Packaged builds check the GitHub Releases feed a few seconds after launch, download a newer version quietly in the background, and show a purple 'Restart to update' banner when it is ready. The Windows installer build was deferred (the build machine's Wine setup stalled fetching 32-bit libraries) rather than faked; the portable .exe stays the Windows download and never auto-updates, by design." },
+  { v: "2.8.1", t: "WASD that actually walks", n: "Keyboard movement rebuilt: WASD and arrow keys are now held-key velocity movement in screen directions everywhere — press and you move instantly, release and you stop; diagonals are speed-normalized, furniture collision slides instead of sticking, Shift runs, and clicking still takes over with pathfinding. Plus live version labels on the start screen and in the topbar of both pages." },
+  { v: "2.8.0", t: "Backlog polish", n: "Ash finally wears his red collar in My Rooms too. The Shop's Style tab grows a Flower Crown and a Party Hat, plus two outfits to unlock — the Golden Gown and the Violet Suit. And the Car Lot gets a second car: the Sunset Convertible." },
+  { v: "2.7.0", t: "Photo mode + house parties", n: "The camera button is a real camera: hide the UI, Capture saves an actual PNG with a BugzVille frame and watermark, Pose strikes a pose (Ash sits with you). My Rooms gets a matching Save photo button. And you can throw a party — invite friends you have reached 30 hearts with and they come over, wander, sit on your furniture and compliment your decorating." },
+  { v: "2.6.0", t: "The Arcade", n: "Downtown gains a fifth storefront, the Arcade: a neon iso room lined with glowing cabinets. Whack-a-Bug (golden beetles worth triple), Memory Match (six pairs against the clock) and Coin Catcher (grab coins, dodge boots) pay coins plus Arcade Tickets, and the Prize Counter trades tickets for exclusives — Pixel Shades, a Star Halo, a Retro Cabinet, a Bug Plush and a Champion Trophy. Plus a daily quest for your first game of the day." },
+  { v: "2.5.0", t: "Day & night + weather", n: "BugzVille keeps time: a town clock (a full day in about ten real minutes, saved with your game) rolls through morning, day, golden hour and night — crescent moon, streetlamps, lit windows, a glowing Club sign, warm lamp pools indoors. Townies keep schedules: most head home at night, the Club gets busier. Weather fronts roll through on their own — clear, rain (streaks, puddles, a soft rain loop) and snow — and the Yard in My Rooms shares the same sky." },
+  { v: "2.4.0", t: "Isometric room engine", n: "My Rooms grew up: the Living Room, Bedroom and Kitchen render on a real isometric canvas engine (the Yard keeps the classic scene). Furniture is true iso blocks with footprints and height — bookshelves you can walk behind. Edit Room is grid-based: green/red ghost preview, click to place, drag to move, rotate in 90° steps, drag back to store. Old layouts migrate onto the grid. Lighting got moodier too: window light shaft with drifting dust, lamp and stove glow, soft shadows, a sparkle when you set a piece down." },
+  { v: "2.3.0", t: "Sound pass", n: "BugzVille has music, all synthesized live with WebAudio (no audio files): a calm town theme drifts under the town, and the Club crossfades to a dance groove with kick, hats and bass. A volume slider joins the mute button. Footsteps change with the ground — grass, sand, wood, tile — doors chime, and the register goes ka-ching when you buy, sell your catch, trade gems or collect your allowance." },
+  { v: "2.2.0", t: "NPC friendships & gifts", n: "Everyone in town keeps a friendship score with you: saying hi, waving back and giving gifts earn hearts. Right-click anyone and Give a gift to hand over a fish from your catch bag or a piece of decor — everyone has favourites that earn double. Tiers run New face → Friendly → Friend → Best friend, and at 30 hearts Friends drop by My Home now and then, leaving coins or a fish by the door." },
+  { v: "2.1.0", t: "Alive Town polish", n: "The town breathes: butterflies drift around the Park, birds cross the sky, steam curls over the Café counter, the Club's disco ball sweeps two coloured beams, and sunlight shimmers on the Beach sea and the Park pond. Character shadows became soft gradients — and Ash got his red collar back, drawn as a tracked overlay with a little gold tag." },
+  { v: "2.0.1", t: "My Rooms toolbar fix", n: "The rooms scene toolbar is now three stacked pill groups (actions / themes / rooms) that wrap independently, so nothing overlaps or slides away and every pill centres its label — verified at 1280×800 and 1000×700, all 15 pills visible and clickable." },
+  { v: "2.0.0", t: "My Rooms joins the sprite era", n: "Jake, Mia, Leo and Ash in My Rooms are now the same LPC pixel sprites as town, reusing the exact same sprite sheets: Mia and Leo wear their town looks, Ash is the town dog, and Jake keeps your town skin and hair while his shirt follows the rooms Wardrobe. Click-to-move plays a real walk cycle. If a sheet ever fails to load, the old CSS figures quietly stay instead." },
+  { v: "1.9.0", t: "Real LPC pixel sprites", n: "The code-drawn people are gone: everyone in town is a proper Liberated Pixel Cup pixel character with direction-aware walk cycles and a real sit pose, built from layered paper-doll art. The Closet drives the sprites — skin tone picks the body, hair style and colour pick the hair, outfit picks the clothes. Ash is a real sprite too (bluecarrot16's LPC dog, recoloured black-and-tan). Full artist credits live in CREDITS.md and the in-game Credits page." },
+  { v: "1.8.0", t: "Living townies & the Bank counter", n: "NPCs have little routines: they stroll between the Downtown storefronts, claim free sofas and chairs and actually sit on them, wave when you wander past, and sometimes walk over when you say hi. The Bank grew a counter — click it to collect your daily allowance (150–400 coins, the same daily claim as the Bank sheet, no double-dipping)." },
+  { v: "1.7.0", t: "Closet, bubbles & emotes", n: "Six hair styles (Classic, Long, Ponytail, Top Bun, Mohawk, Bald) in the creator and the Closet, plus a Shop Style tab selling accessories you equip in the Closet and wear everywhere. Speech became per-character: canvas bubbles follow whoever is talking. And emotes float — Wave pops 👋s over you and your neighbours, and right-clicking anyone offers Love, Dance together and Laugh." },
+  { v: "1.6.0", t: "Decorate mode, for real", n: "The Decorate button opens a proper decorating mode in town: a bottom inventory drawer with everything you own, click-to-drop placement, drag to move, R / Rotate through 4 facings, and drag-to-drawer (or Store) to put things away. Wallpaper and floors live in the drawer too. My Rooms gets the same treatment — shop purchases land in a real inventory and Edit Room places, drags, rotates and stores pieces per room." },
+  { v: "1.5.0", t: "Isometric interiors", n: "My Home, Mia's and Leo's houses, the Café, the Market and the Club become 2.5D isometric rooms: diamond-tile checker floors, two back walls, per-place wall dressing. Click-to-move pathfinds around furniture (A* over a room grid), NPCs path too, and Ash steers around furniture to stay by your side. Outdoor places, the Garage and the Bank keep the classic view." },
+  { v: "1.4.0", t: "Renamed to BugzVille", n: "Jacob picked a new name (2026-12-15): the game formerly known as YoWorld/YoVille is now BugzVille everywhere it shows — window title, town and rooms branding, welcome text, this repo. Internal save keys and the app ID were deliberately left unchanged, so existing saved games carry over untouched." },
+  { v: "1.3.0", t: "Two new room themes", n: "My Rooms grows to seven themes: Beach House (sandy walls, aqua sky, striped beach rug, coral sofa, beach umbrella) and Cozy Cabin (log walls, night-forest window, plaid rug, wood stove with a real flickering fire). Both work in every room, Kitchen fridge included." },
+  { v: "1.2.0", t: "Real houses on the street", n: "Three Neighborhood houses get name plates and working doors: Your House, Mia's House and Leo's House. Click (or right-click → Go inside) to visit — Mia and Leo are home when you drop by, their places seeded with furniture, and you can chat with them like any town friend." },
+  { v: "1.1.0", t: "Point-and-click world", n: "The Actions dock buttons are gone; the world is the interface now, Club Penguin style. Right-click anything for a menu: people (Say hi / Serve order), Ash (Pet), placed furniture (Use), buildings (Go inside), or yourself and the ground (Walk here, Wave, Dance, Sit, Sleep, plus context actions like Fish, Sell catch, Work a shift, Drive). Downtown gains four real storefront buildings — Café, Market, Bank, Club." },
+  { v: "1.0.0", t: "Jobs", n: "A Work action in the town dock: at the Café or the Market, start a 30-second shift — customers get order markers and call out their orders; tap them to serve (+8 coins, +2 XP) before the order expires. Shift pay is 25 coins plus 5 per serve. Leaving quits the shift, and each workplace has a 2-minute cooldown." },
+  { v: "0.9.0", t: "The Kitchen", n: "My Rooms gains a fourth room with a tile floor: a fridge, a stove and a breakfast table, styled per theme. Click the fridge for a random snack (+2 XP) while Mia or Leo comments; click the stove to cook a random dish for +10–20 coins and +8 XP, with a one-minute cooldown saved with the game." },
+  { v: "0.8.0", t: "Gone fishing", n: "A Fish action in the dock: cast at the Beach (into the sea) or the Park (new fishing pond), wait for a bite, and reel in anything from an Old Boot (1 coin) to a Golden Koi (90 coins). Catches collect in a saved catch bag; Sell at the Market turns the whole bag into coins — into the shared wallet, so fishing money spends in your rooms too." },
+  { v: "0.7.0", t: "Ash by your side", n: "Ash the dog is now your companion in town: black-and-tan with a red collar and a wagging tail, he trots behind you through every place, settles when you stop, sits beside you when you sit, and comes along when you travel. Click him for a bark, hearts and +2 XP. The wandering NPC who used to share his name now goes by Asher." },
+  { v: "0.6.0", t: "One wallet + Christmas", n: "Town and My Rooms now spend from the same coin purse — a shared wallet save both games read on load and write on every save; earn in town, spend in your rooms, and back. Plus Christmas in town: falling snow on every outdoor place (not the beach), snow settling on the ground, and a big twinkling Christmas tree in Downtown." },
+  { v: "0.5.0", t: "The merge", n: "Copilot's YoVille town game (10 places — Downtown, Houses, My Home, Garage, Market, Bank, Park, Beach, Café, Club — walking, cars, shops, quests, saving) and the YoWorld room game ship as ONE app. The town is the front door; the dock's My Rooms button opens the room game, and its Town button brings you back. A merge fix put game.js, home.html and rooms.css into the Electron build file list — without them the packaged app would have shipped broken." }
+];
+var CREDITS_MD = "# Sprite Credits\n\nBugzVille v1.9 draws its people and Ash from **Liberated Pixel Cup (LPC)** pixel art.\nThe layered sheets live in `assets/lpc/` and were generated from the Universal LPC\nSpritesheet Character Generator sources, palette-remapped to BugzVille's own colours.\n\nSource: https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator\n(credit data below is taken from that project's CREDITS.csv for exactly the files used).\n\nLicences are a mix of **OGA-BY 3.0**, **CC-BY-SA 3.0**, **GPL 3.0** (and CC0 where noted).\nOGA-BY / CC-BY require this attribution; CC-BY-SA / GPL apply to the sprite artwork as\nnoted per item.\n\n## Universal LPC assets used\n\n### Body — male\n- Files: `spritesheets/body/bodies/male/` (walk + sit sheets)\n- Artists: bluecarrot16, JaidynReiman, Benjamin K. Smith (BenCreating), Evert, Eliza Wyatt (ElizaWy), TheraHedwig, MuffinElZangano, Durrani, Johannes Sjölund (wulax), Stephen Challener (Redshrike)\n- Licences: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0\n- Source: https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles\n\n### Body — female\n- Files: `spritesheets/body/bodies/female/` (walk + sit sheets)\n- Artists: Benjamin K. Smith (BenCreating), bluecarrot16, TheraHedwig, Evert, MuffinElZangano, Durrani, Pierre Vigier (pvigier), ElizaWy, Matthew Krohn (makrohn), Johannes Sjölund (wulax), Stephen Challener (Redshrike)\n- Licences: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0\n- Source: https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles\n\n### Head — human male\n- Files: `spritesheets/head/heads/human/male/` (walk + sit sheets)\n- Artists: bluecarrot16, Benjamin K. Smith (BenCreating), Stephen Challener (Redshrike)\n- Licences: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0\n- Source: https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles\n\n### Head — human female\n- Files: `spritesheets/head/heads/human/female/` (walk + sit sheets)\n- Artists: bluecarrot16, Benjamin K. Smith (BenCreating), Stephen Challener (Redshrike)\n- Licences: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0\n- Source: https://opengameart.org/content/\n\n### Hair — plain (Closet \"Classic\")\n- Files: `spritesheets/hair/plain/adult/` (walk + sit sheets)\n- Artists: JaidynReiman, Manuel Riecke (MrBeast), Joe White\n- Licences: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0\n- Source: https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles\n\n### Hair — long\n- Files: `spritesheets/hair/long/adult/` (walk + sit sheets)\n- Artists: JaidynReiman, Manuel Riecke (MrBeast)\n- Licences: CC-BY-SA 3.0, GPL 3.0\n- Source: https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles\n\n### Hair — ponytail (back + front layers)\n- Files: `spritesheets/hair/ponytail/adult/` (walk + sit sheets)\n- Artists: JaidynReiman, Manuel Riecke (MrBeast)\n- Licences: CC-BY-SA 3.0, GPL 3.0\n- Source: https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles\n\n### Hair — bangs bun (Closet \"Top Bun\")\n- Files: `spritesheets/hair/bangs_bun/adult/` (walk + sit sheets)\n- Artists: ElizaWy, bluecarrot16\n- Licences: CC0\n- Source: https://opengameart.org/content/lpc-hair\n\n### Hair — longhawk (Closet \"Mohawk\")\n- Files: `spritesheets/hair/longhawk/adult/` (walk + sit sheets)\n- Artists: JaidynReiman, Manuel Riecke (MrBeast)\n- Licences: CC-BY-SA 3.0, GPL 3.0\n- Source: https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles\n\n### T-shirt — male\n- Files: `spritesheets/torso/clothes/shortsleeve/tshirt/male/` (walk + sit sheets)\n- Artists: ElizaWy, JaidynReiman, Stephen Challener (Redshrike), Johannes Sjölund (wulax)\n- Licences: OGA-BY 3.0\n- Source: https://opengameart.org/content/lpc-revised-character-basics\n\n### T-shirt — female\n- Files: `spritesheets/torso/clothes/shortsleeve/tshirt/female/` (walk + sit sheets)\n- Artists: ElizaWy, JaidynReiman, Stephen Challener (Redshrike), Johannes Sjölund (wulax)\n- Licences: OGA-BY 3.0\n- Source: https://opengameart.org/content/lpc-revised-character-basics\n\n### Long-sleeve top — male (hoodie / denim / PJs / female suit)\n- Files: `spritesheets/torso/clothes/longsleeve/longsleeve/male/` (walk + sit sheets)\n- Artists: JaidynReiman, Johannes Sjölund (wulax)\n- Licences: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0\n- Source: https://opengameart.org/content/lpc-medieval-fantasy-character-sprites\n\n### Long-sleeve top — female (hoodie / denim / PJs)\n- Files: `spritesheets/torso/clothes/longsleeve/longsleeve/female/` (walk + sit sheets)\n- Artists: bluecarrot16, ElizaWy, JaidynReiman, Stephen Challener (Redshrike)\n- Licences: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0\n- Source: https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles\n\n### Formal suit top — male\n- Files: `spritesheets/torso/clothes/longsleeve/formal/male/` (walk + sit sheets)\n- Artists: bluecarrot16, Thane Brimhall (pennomi), laetissima, Stephen Challener (Redshrike), Johannes Sjölund (wulax)\n- Licences: CC-BY-SA 3.0, GPL 3.0\n- Source: https://opengameart.org/content/lpc-medieval-fantasy-character-sprites\n\n### Sleeveless top — male (swim)\n- Files: `spritesheets/torso/clothes/sleeveless/sleeveless/male/` (walk + sit sheets)\n- Artists: bluecarrot16, Matthew Krohn (makrohn), JaidynReiman, Marcel van de Steeg (MadMarcel), Nila122, Johannes Sjölund (wulax), Stephen Challener (Redshrike)\n- Licences: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0\n- Source: https://opengameart.org/content/lpc-female-orcogregoblintroll-base-walkcycle\n\n### Sleeveless top — female (swim)\n- Files: `spritesheets/torso/clothes/sleeveless/sleeveless/female/` (walk + sit sheets)\n- Artists: ElizaWy, JaidynReiman, Matthew Krohn (makrohn), Marcel van de Steeg (MadMarcel), Stephen Challener (Redshrike), Johannes Sjölund (wulax)\n- Licences: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0\n- Source: https://opengameart.org/content/lpc-female-orcogregoblintroll-base-walkcycle\n\n### Slit dress — female\n- Files: `spritesheets/dress/slit/female/` (walk + sit sheets)\n- Artists: Nila122, ElizaWy, bluecarrot16\n- Licences: OGA-BY 3.0, CC-BY-SA 3.0, GPL 2.0, GPL 3.0\n- Source: https://opengameart.org/content/lpc-clothes-and-hair\n\n### Pants — male\n- Files: `spritesheets/legs/pants/male/` (walk + sit sheets)\n- Artists: bluecarrot16, JaidynReiman, ElizaWy, Matthew Krohn (makrohn), Johannes Sjölund (wulax), Stephen Challener (Redshrike)\n- Licences: OGA-BY 3.0, GPL 3.0, CC-BY-SA 3.0\n- Source: https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles\n\n### Pants — female (thin)\n- Files: `spritesheets/legs/pants/thin/` (walk + sit sheets)\n- Artists: bluecarrot16, JaidynReiman, ElizaWy, Joe White, Matthew Krohn (makrohn), Johannes Sjölund (wulax), Stephen Challener (Redshrike)\n- Licences: OGA-BY 3.0, GPL 3.0, CC-BY-SA 3.0\n- Source: https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles\n\n### Formal trousers — male\n- Files: `spritesheets/legs/formal/male/` (walk + sit sheets)\n- Artists: bluecarrot16, JaidynReiman, ElizaWy, Johannes Sjölund (wulax), Stephen Challener (Redshrike)\n- Licences: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0\n- Source: https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles\n\n### Formal trousers — female (thin)\n- Files: `spritesheets/legs/formal/thin/` (walk + sit sheets)\n- Artists: bluecarrot16, JaidynReiman, ElizaWy, Johannes Sjölund (wulax), Stephen Challener (Redshrike)\n- Licences: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0\n- Source: https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles\n\n### Shorts — male\n- Files: `spritesheets/legs/shorts/shorts/male/` (walk + sit sheets)\n- Artists: JaidynReiman, ElizaWy, Bluecarrot16, Johannes Sjölund (wulax), Stephen Challener (Redshrike)\n- Licences: OGA-BY 3.0, GPL 3.0\n- Source: https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing\n\n### Shorts — female (thin)\n- Files: `spritesheets/legs/shorts/shorts/thin/` (walk + sit sheets)\n- Artists: ElizaWy, JaidynReiman, Johannes Sjölund (wulax), Stephen Challener (Redshrike)\n- Licences: OGA-BY 3.0\n- Source: https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing\n\n### Shoes — male\n- Files: `spritesheets/feet/shoes/basic/male/` (walk + sit sheets)\n- Artists: JaidynReiman, bluecarrot16, Johannes Sjölund (wulax)\n- Licences: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0\n- Source: https://opengameart.org/content/lpc-medieval-fantasy-character-sprites\n\n### Shoes — female (thin)\n- Files: `spritesheets/feet/shoes/basic/thin/` (walk + sit sheets)\n- Artists: JaidynReiman, Joe White, Johannes Sjölund (wulax)\n- Licences: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0\n- Source: https://opengameart.org/content/lpc-medieval-fantasy-character-sprites\n\n## Ash the dog\n\n- File: `dog.png` from **[LPC] Cats and Dogs** by **bluecarrot16** (recoloured black-and-tan for Ash)\n- Licences: CC-BY 3.0 / GPL 3.0 / GPL 2.0 / OGA-BY 3.0\n- Source: https://opengameart.org/content/lpc-cats-and-dogs\n\n## Palette definitions\n\n- ULPC palette ramps (body / hair / cloth) from the same generator project, used to\n  recolour the base sheets to BugzVille's SKINS / HAIRS / SHIRTS colours.\n";
+
+/* tiny markdown renderer — just enough for CREDITS.md (headings,
+   bold, code, links, bullet lists), everything escaped first */
+function mdLite(md) {
+  var escHtml = function (s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+  var inline = function (s) {
+    s = escHtml(s);
+    s = s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    s = s.replace(/(^|[\s(])(https?:\/\/[^\s)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+    s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+    return s;
+  };
+  var out = [], inList = false;
+  function closeList() { if (inList) { out.push("</ul>"); inList = false; } }
+  String(md).split("\n").forEach(function (line) {
+    var t = line.trim();
+    if (/^###\s/.test(t)) { closeList(); out.push("<h4>" + inline(t.slice(4)) + "</h4>"); }
+    else if (/^##\s/.test(t)) { closeList(); out.push("<h3>" + inline(t.slice(3)) + "</h3>"); }
+    else if (/^#\s/.test(t)) { closeList(); out.push("<h2>" + inline(t.slice(2)) + "</h2>"); }
+    else if (/^-\s/.test(t)) { if (!inList) { out.push("<ul>"); inList = true; } out.push("<li>" + inline(t.slice(2)) + "</li>"); }
+    else if (t === "") { closeList(); }
+    else { closeList(); out.push("<p>" + inline(t) + "</p>"); }
+  });
+  closeList();
+  return out.join("");
+}
+
+function menuView(name) {
+  $("#menuMain").hidden = name !== "main";
+  $("#menuHistoryView").hidden = name !== "history";
+  $("#menuCreditsView").hidden = name !== "credits";
+}
+function showMenu() {
+  $("#menu").classList.remove("hide");
+  menuView("main");
+}
+$("#menuPlay").onclick = function () {
+  $("#menu").classList.add("hide");
+  if (hadSave) {
+    $("#creator").classList.add("hide");
+    startGame();
+  } else {
+    showCreator();
+  }
+};
+$("#menuHistory").onclick = function () { menuView("history"); };
+$("#menuCredits").onclick = function () { menuView("credits"); };
+$$("[data-menu-back]").forEach(function (b) { b.onclick = function () { menuView("main"); }; });
+$("#creatorBack").onclick = function () {
+  $("#creator").classList.add("hide");
+  showMenu();
+};
+document.addEventListener("keydown", function (e) {
+  if (e.key !== "Escape") return;
+  var c = $("#creator");
+  if (c && !c.classList.contains("hide") && $("#app").hidden) {
+    c.classList.add("hide");
+    showMenu();
+  }
+});
+(function buildVersionHistory() {
+  var sel = $("#verSelect");
+  if (!sel) return;
+  sel.innerHTML = VERSIONS.map(function (e) {
+    return '<option value="' + e.v + '">v' + e.v + " — " + esc(e.t) + "</option>";
+  }).join("");
+  var show = function () {
+    var e = VERSIONS[0];
+    VERSIONS.forEach(function (x) { if (x.v === sel.value) e = x; });
+    $("#verNotes").innerHTML = "<h3>v" + e.v + " — " + esc(e.t) + "</h3><p>" + esc(e.n) + "</p>";
+  };
+  sel.onchange = show;
+  show();
+})();
+$("#creditsBody").innerHTML = mdLite(CREDITS_MD);
+
 /* ---------------- BOOT ---------------- */
 /* version labels (v2.8.1): always the LIVE app version — from the
    Electron preload (app.getVersion() in main), falling back to
@@ -4244,13 +4358,12 @@ function startGame() {
 }
 
 var hadSave = load();
-if (hadSave) {
-  $("#creator").classList.add("hide");
-  startGame();
-} else {
-  $("#creator").hidden = false;
-  showCreator();
-}
+/* v2.10: the main menu is always the first screen. Play starts a new
+   character in the creator; with a save the button reads Continue
+   and walks straight into town. The creator stays hidden until then. */
+$("#creator").classList.add("hide");
+$("#menuPlay").textContent = hadSave ? "▶ Continue" : "▶ Play";
+showMenu();
 window.addEventListener("beforeunload", function () {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(S));

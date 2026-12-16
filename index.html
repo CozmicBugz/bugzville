@@ -11,6 +11,32 @@
 </head>
 <body>
 
+<div id="menu">
+  <div class="menu-card">
+    <div class="menu-view" id="menuMain">
+      <div class="brand-mark menu-mark">B</div>
+      <h1>BugzVille</h1>
+      <p class="version-line" data-ver-full></p>
+      <p class="sub">A whole little town — walk around, make friends, decorate your place.</p>
+      <button class="btn-primary" id="menuPlay">▶ Play</button>
+      <button class="menu-btn" id="menuHistory">📜 Version history</button>
+      <button class="menu-btn" id="menuCredits">🎨 Credits</button>
+      <p class="hint">Everything saves on this computer automatically.</p>
+    </div>
+    <div class="menu-view" id="menuHistoryView" hidden>
+      <div class="menu-view-h"><button class="menu-back" data-menu-back type="button">← Back</button><h2>Version history</h2></div>
+      <div class="field" style="text-align:left"><label for="verSelect">Pick a version</label>
+        <select id="verSelect"></select>
+      </div>
+      <div class="ver-notes" id="verNotes"></div>
+    </div>
+    <div class="menu-view" id="menuCreditsView" hidden>
+      <div class="menu-view-h"><button class="menu-back" data-menu-back type="button">← Back</button><h2>Credits</h2></div>
+      <div class="credits-body" id="creditsBody"></div>
+    </div>
+  </div>
+</div>
+
 <div id="creator">
   <div class="creator-card">
     <div class="creator-preview"><canvas id="previewCanvas" width="200" height="260" aria-label="Your avatar preview"></canvas></div>
@@ -25,6 +51,7 @@
       <div class="field"><label>Shirt</label><div class="swatches" id="shirtRow"></div></div>
       <div class="field"><label>Outfit style</label><div class="swatches" id="styleRow"></div></div>
       <button class="btn-primary" id="startBtn" style="margin-top:6px">Start playing →</button>
+      <button class="menu-btn" id="creatorBack" type="button">← Back to menu</button>
       <p class="hint">Everything saves on this computer automatically.</p>
     </div>
   </div>
