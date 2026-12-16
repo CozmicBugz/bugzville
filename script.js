@@ -484,8 +484,26 @@ $$(".friend-row").forEach((row) => {
   });
 });
 
+/* v2.5: the Yard shares the town's sky — the town save's clock and
+   weather are read on every room switch, so rain, snow and night
+   follow you home (CSS overlays live in rooms.css) */
+function applyTownSky() {
+  let night = false, wx = "";
+  try {
+    const t = JSON.parse(localStorage.getItem("yoville-save-v1") || "null");
+    if (t) {
+      const m = ((Number(t.clock) || 600) % 1440 + 1440) % 1440;
+      night = m >= 1260 || m < 300;
+      if (t.weather && t.weather.kind) wx = t.weather.kind;
+    }
+  } catch {}
+  room.classList.toggle("wx-night", night);
+  room.classList.toggle("wx-rain", wx === "rain");
+  room.classList.toggle("wx-snow", wx === "snow");
+}
 function setRoom(name) {
   currentRoomName = name;
+  applyTownSky();
   renderDecor();
   /* v2.4: indoor rooms run on the iso canvas; the Yard keeps the CSS scene */
   if (typeof ISO_ROOMS !== "undefined" && ISO_ROOMS.includes(name)) { room.classList.add("iso-on"); isoEnter(name); }
@@ -1382,3 +1400,4 @@ function initRoomSprites() {
   ashImg.src = "assets/lpc/ash.png";
 }
 initRoomSprites();
+applyTownSky();

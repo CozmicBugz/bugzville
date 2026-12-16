@@ -151,7 +151,7 @@ function blankSave() {
     player: { name: "You", skin: SKINS[0], hair: HAIRS[0], shirt: SHIRTS[0], hairStyle: "classic", accessory: null },
     coins: 1500, gems: 10, xp: 0, energy: 100, place: "downtown", outfit: "tee",
     owned: [], placed: {}, walls: {}, floors: {}, cars: [], activeCar: null, catchBag: {},
-    friends: {},
+    friends: {}, clock: 600, weather: null,
     lastDay: today(), daily: { quests: {}, bonus: false },
     stats: { visits: 0, waves: 0, dances: 0, drives: 0, chats: 0, purchases: 0, shifts: 0 },
     flags: {}
@@ -583,6 +583,13 @@ function drawBuildings(hz) {
     rr(cx - bw / 2 - 4, top - 24, bw + 8, 26, 7); ctx.fillStyle = b.color; ctx.fill();
     ctx.fillStyle = "#fff"; ctx.font = "800 13px Nunito, sans-serif"; ctx.textAlign = "center";
     ctx.fillText(b.icon + " " + b.name, cx, top - 6);
+    if (b.place === "club" && darkFactor() > .3) { /* the Club sign glows after dark (v2.5) */
+      ctx.save();
+      ctx.shadowColor = "#c9a6ff"; ctx.shadowBlur = 16;
+      ctx.fillStyle = "#fff";
+      ctx.fillText(b.icon + " " + b.name, cx, top - 6);
+      ctx.restore();
+    }
     ctx.fillStyle = "#ffd98a";
     ctx.fillRect(cx - bw / 2 + 12, top + 14, 22, 20);
     ctx.fillRect(cx + bw / 2 - 34, top + 14, 22, 20);
@@ -697,6 +704,9 @@ function makeNPCs(place) {
   var p = PLACES[place];
   npcs = [];
   seatClaims = [];
+  /* night schedules (v2.5): outdoor places empty out after dark,
+     while the Club picks up a couple of extra night owls */
+  var nightNow = phaseOf(clockMinutes()) === "night";
   if (place === "mia" || place === "leo") {
     /* the resident is home (v1.2) */
     var res = place === "mia"
@@ -711,7 +721,9 @@ function makeNPCs(place) {
     });
     return;
   }
-  for (var i = 0; i < p.n; i++) {
+  var npcCount = p.n;
+  if (nightNow) npcCount = place === "club" ? Math.min(10, p.n + 2) : (p.kind === "outdoor" ? 2 : p.n);
+  for (var i = 0; i < npcCount; i++) {
     var look = NPC_LOOKS[(i + place.length) % NPC_LOOKS.length];
     var x = rnd(p.wx[0], p.wx[1]), y = rnd(.46, .84);
     var npcName = NPC_NAMES[(i + place.length * 3) % NPC_NAMES.length];
@@ -761,6 +773,14 @@ function npcDecide(n) {
   }
   n.mode = "roam";
   if (isIso()) setActorTarget(n, rnd(.12, .88), rnd(.14, .88));
+  else if (S.weather && S.weather.kind === "rain" && p.kind === "outdoor") {
+    /* rain (v2.5): folks hover near doorways and awnings instead of
+       wandering the open street */
+    if (S.place === "downtown") { var rb = pick(BUILDINGS); n.tx = clamp(rb.x + rnd(-.04, .04), .06, .94); n.ty = rnd(.76, .85); }
+    else if (S.place === "neighborhood") { var rh = pick(HOUSES); n.tx = clamp(rh.x + rnd(-.05, .05), .06, .94); n.ty = rnd(.78, .86); }
+    else { n.tx = rnd(p.wx[0], p.wx[1]); n.ty = rnd(.46, .86); }
+    n.path = null;
+  }
   else { n.tx = rnd(p.wx[0], p.wx[1]); n.ty = rnd(.46, .86); n.path = null; }
   n.moving = true;
 }
@@ -958,6 +978,7 @@ function startMusic() {
   music.clubGain.gain.value = music.mode === "club" ? .85 : 0;
   music.clubGain.connect(masterGain);
   music.on = true;
+  setRainSound(!!(S.weather && S.weather.kind === "rain")); /* rain loop joins once audio exists (v2.5) */
   music.step = 0;
   music.nextT = a.currentTime + .1;
   music.timer = setInterval(scheduleMusic, 110);
@@ -991,6 +1012,169 @@ function sfxStep() {
   else if (surf === "wood") tone(stepFlip ? 208 : 178, t, .06, "triangle", .05, sfxBus);
   else tone(stepFlip ? 336 : 292, t, .035, "square", .02, sfxBus);
 }
+
+/* ---------------- DAY, NIGHT & WEATHER (v2.5) ----------------
+   A gentle town clock: a full day takes ~10 real minutes and the
+   time of day persists in the town save (S.clock, minutes 0-1439),
+   so an evening in progress is still an evening when you come back.
+   Sky/light grading is computed from the clock every frame; NPC
+   schedules react to the phase, and weather fronts (clear / rain /
+   snow) roll through on their own schedule, also persisted. Rain
+   gets a soft WebAudio noise loop under the same master gain. */
+var DAY_LEN_MS = 600000; /* 10 real minutes per game day */
+function clockMinutes() { var c = Number(S.clock); if (!isFinite(c)) c = 600; return ((c % 1440) + 1440) % 1440; }
+function phaseOf(m) {
+  if (m >= 300 && m < 600) return "morning";
+  if (m >= 600 && m < 1020) return "day";
+  if (m >= 1020 && m < 1260) return "golden";
+  return "night";
+}
+function darkFactor() { /* 0 = full day, ~.8 = deep night */
+  var m = clockMinutes();
+  if (m < 270) return .8;
+  if (m < 390) return lerp(.8, 0, (m - 270) / 120);
+  if (m < 1050) return 0;
+  if (m < 1170) return lerp(0, .25, (m - 1050) / 120);
+  if (m < 1290) return lerp(.25, .8, (m - 1170) / 120);
+  return .8;
+}
+function warmFactor() { /* golden-hour warmth, mornings get a little too */
+  var m = clockMinutes();
+  if (m >= 990 && m < 1110) return Math.sin((m - 990) / 120 * Math.PI) * .85;
+  if (m >= 330 && m < 450) return Math.sin((m - 330) / 120 * Math.PI) * .45;
+  return 0;
+}
+function fmtClock() {
+  var m = clockMinutes(), h = Math.floor(m / 60), mm = Math.floor(m % 60);
+  var h12 = h % 12; if (h12 === 0) h12 = 12;
+  return h12 + ":" + (mm < 10 ? "0" : "") + mm + " " + (h < 12 ? "AM" : "PM");
+}
+var PHASE_ICON = { morning: "🌅", day: "☀️", golden: "🌇", night: "🌙" };
+function updateClockChip() {
+  var el = $("#clockText"), ic = $("#clockIcon");
+  if (!el) return;
+  el.textContent = fmtClock();
+  var w = S.weather && S.weather.kind;
+  ic.textContent = w === "rain" ? "🌧️" : w === "snow" ? "❄️" : PHASE_ICON[phaseOf(clockMinutes())];
+}
+/* weather fronts */
+function ensureWeather() {
+  if (!S.weather || !S.weather.kind || now() > (S.weather.until || 0)) rollWeather();
+}
+function rollWeather() {
+  var prev = S.weather && S.weather.kind;
+  var r = Math.random();
+  var kind = r < .55 ? "clear" : r < .8 ? "rain" : "snow";
+  S.weather = { kind: kind, until: now() + rnd(180000, 360000) };
+  save();
+  onWeatherChange(kind, prev);
+}
+function onWeatherChange(kind, prev) {
+  setRainSound(kind === "rain");
+  updateClockChip();
+  if (S.started && prev && prev !== kind) {
+    if (kind === "rain") toast("Rain rolling in 🌧️ — everyone's ducking under awnings");
+    else if (kind === "snow") toast("Snow! ❄️ Wrap up warm");
+    else if (kind === "clear" && prev !== "clear") toast("The sky is clearing up ☀️");
+  }
+}
+/* soft rain loop: filtered noise under the master gain (v2.5) */
+var rainNodes = null;
+function setRainSound(on2) {
+  if (on2) {
+    if (rainNodes || !actx || !noiseBuf || !masterGain) return;
+    var src = actx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    var f = actx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 850;
+    var g = actx.createGain(); g.gain.value = 0;
+    src.connect(f); f.connect(g); g.connect(masterGain);
+    src.start();
+    g.gain.setTargetAtTime(.05, actx.currentTime, .9);
+    rainNodes = { src: src, g: g };
+  } else if (rainNodes) {
+    var rn = rainNodes; rainNodes = null;
+    try { rn.g.gain.setTargetAtTime(0, actx.currentTime, .35); } catch (e) {}
+    setTimeout(function () { try { rn.src.stop(); } catch (e) {} }, 1200);
+  }
+}
+/* phase changes move the town: at night outdoor NPCs head home (a
+   couple of night owls stay out; the Club fills up instead), and at
+   dawn the town wakes back up. */
+var lastPhase = null;
+function onPhaseChange(ph, prev) {
+  updateClockChip();
+  if (ph === "night" && prev !== "night") {
+    var p = PLACES[S.place];
+    if (p && p.kind === "outdoor") {
+      var keep = 2;
+      npcs.slice().forEach(function (n) {
+        if (n.visitor || n.party) return;
+        if (keep > 0) { keep--; return; }
+        sendHome(n);
+      });
+      chatLine("Town", "Night falls over BugzVille 🌙 Most folks are heading home.", true);
+    }
+  }
+  if (ph === "morning" && prev === "night") {
+    var p2 = PLACES[S.place];
+    if (p2 && p2.kind === "outdoor") { makeNPCs(S.place); renderPeople(); }
+    chatLine("Town", "A new morning in BugzVille ☀️", true);
+  }
+}
+function sendHome(n) {
+  if (n.seatRef) {
+    var ci = seatClaims.indexOf(n.seatRef);
+    if (ci >= 0) seatClaims.splice(ci, 1);
+    n.seatRef = null;
+  }
+  n.action = null; n.mode = "gohome";
+  var tx = .06, ty = .86;
+  if (S.place === "downtown") { var b = pick(BUILDINGS); tx = b.x; ty = .87; }
+  else if (S.place === "neighborhood") { var h = pick(HOUSES); tx = h.x; ty = .87; }
+  else { tx = Math.random() < .5 ? .06 : .94; }
+  setActorTarget(n, tx, ty);
+  n.moving = true;
+  if (Math.random() < .3) say(n.name, pick(["Heading home 🌙", "Night night, town!", "See you tomorrow!"]), n.x, n.y - .1);
+}
+/* the day/night + weather grading pass, drawn over the world */
+function drawDayGrade(place) {
+  var dk = darkFactor(), wm = warmFactor();
+  if (isIso()) dk *= .55;
+  else if (place.kind === "indoor") dk *= .45;
+  if (wm > 0.01) { ctx.fillStyle = "rgba(255,150,60," + (wm * .15).toFixed(3) + ")"; ctx.fillRect(0, 0, W, H); }
+  if (dk > 0.01) { ctx.fillStyle = "rgba(13,18,52," + (dk * .52).toFixed(3) + ")"; ctx.fillRect(0, 0, W, H); }
+}
+var RAIN = [];
+function drawRain(t) {
+  if (!RAIN.length) for (var i = 0; i < 110; i++) RAIN.push({ x: Math.random(), y: Math.random(), s: .9 + Math.random() * .7 });
+  ctx.strokeStyle = "rgba(174,194,224,.5)"; ctx.lineWidth = 1.2; ctx.lineCap = "round";
+  ctx.beginPath();
+  for (var j = 0; j < RAIN.length; j++) {
+    var f = RAIN[j];
+    f.y += f.s * .012; f.x += f.s * .0016;
+    if (f.y > 1) { f.y = -.03; f.x = Math.random(); }
+    var fx = f.x * W, fy = f.y * H;
+    ctx.moveTo(fx, fy); ctx.lineTo(fx - 3, fy + 13 * f.s);
+  }
+  ctx.stroke();
+  /* puddles shimmering on the ground */
+  var hz = H * .42 + 20;
+  ctx.fillStyle = "rgba(190,215,245,.20)";
+  for (var p2 = 0; p2 < 7; p2++) {
+    var px3 = ((p2 * 149) % 900) / 900 * W + 20;
+    var py3 = hz + 34 + ((p2 * 83) % Math.max(40, H - hz - 70));
+    ctx.beginPath(); ctx.ellipse(px3, py3, 26 + Math.sin(t * .003 + p2 * 2) * 5, 5, 0, 0, 6.29); ctx.fill();
+  }
+}
+/* test/debug probe for the clock + weather */
+window.__bzWorld = {
+  clock: function () { return Math.round(clockMinutes()); },
+  phase: function () { return phaseOf(clockMinutes()); },
+  dark: function () { return Math.round(darkFactor() * 100) / 100; },
+  weather: function () { return S.weather ? S.weather.kind : "none"; },
+  setClock: function (m) { S.clock = m; lastPhase = phaseOf(clockMinutes()); updateClockChip(); save(); },
+  setWeather: function (k) { S.weather = { kind: k, until: now() + 360000 }; onWeatherChange(k, null); save(); },
+  rainSound: function () { return !!rainNodes; }
+};
 
 /* ---------------- LPC pixel sprites (v1.9) ----------------
    People (and Ash) are now drawn from Liberated Pixel Cup sprite
@@ -1316,7 +1500,8 @@ function drawIsoRoom(t) {
   if (theme === "home" || theme === "cafe") {
     wallQuad(.22, .62, .30, .88, false);
     var wg = ctx.createLinearGradient(0, g.ty - g.wh, 0, g.ty);
-    wg.addColorStop(0, "#8fd0ff"); wg.addColorStop(1, "#d7f0ff");
+    if (darkFactor() > .5) { wg.addColorStop(0, "#16224d"); wg.addColorStop(1, "#2c3f6e"); } /* night sky through the window (v2.5) */
+    else { wg.addColorStop(0, "#8fd0ff"); wg.addColorStop(1, "#d7f0ff"); }
     ctx.fillStyle = wg; ctx.fill();
     ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3; ctx.stroke();
     var wa = isoToScreen(0, .42), wb = isoToScreen(0, .22), wc = isoToScreen(0, .62);
@@ -1391,6 +1576,19 @@ function drawIsoRoom(t) {
   }
   ctx.strokeStyle = shade(wall, -.28); ctx.lineWidth = 4;
   ctx.beginPath(); ctx.moveTo(topL.x, topL.y); ctx.lineTo(topC.x, topC.y); ctx.lineTo(topR.x, topR.y); ctx.stroke();
+  /* warm lamp pools after dark (v2.5): placed lamps light the room */
+  var dkIso = darkFactor();
+  if (dkIso > .25) {
+    (S.placed[S.place] || []).forEach(function (it) {
+      var d2 = itemDef(it.id);
+      if (d2 && d2.kind === "lamp" && it.on !== false) {
+        var lp = isoToScreen(it.x, it.y);
+        var lg2 = ctx.createRadialGradient(lp.x, lp.y - 30, 4, lp.x, lp.y - 30, 95);
+        lg2.addColorStop(0, "rgba(255,205,110," + (.36 * dkIso).toFixed(3) + ")"); lg2.addColorStop(1, "rgba(255,205,110,0)");
+        ctx.fillStyle = lg2; ctx.fillRect(lp.x - 95, lp.y - 125, 190, 190);
+      }
+    });
+  }
 }
 
 /* --- iso pathfinding (v1.5): A* over a grid, furniture blocks cells --- */
@@ -1525,10 +1723,11 @@ function drawBankCounter(t) {
 function drawOutdoor(theme, t) {
   drawSky(theme);
   var hz = H * .42 + 20;
-  if (theme === "city" || theme === "market") drawStars(t);
-  if (theme === "city" || theme === "market") {
+  var dkNow = darkFactor();
+  if (theme === "city" || theme === "market" || dkNow > .5) drawStars(t);
+  if (dkNow > .5) { /* a crescent moon for everyone after dark (v2.5) */
     ellipse(W * .82, H * .12, 22, 22, "#fdf3d0");
-    ellipse(W * .84, H * .11, 20, 20, theme === "city" ? "#3b4b7a" : "#6b4a7a");
+    ellipse(W * .845, H * .105, 19, 19, (SKIES[theme] || SKIES.city)[1]);
   } else {
     ellipse(W * .78, H * .13, 26, 26, theme === "beach" ? "#fff1c9" : "#fff8d8");
     ctx.globalAlpha = .22; ellipse(W * .78, H * .13, 44, 44, "#fff"); ctx.globalAlpha = 1;
@@ -1638,6 +1837,19 @@ function drawOutdoor(theme, t) {
       rr(px - 52, hy - 132, 104, 21, 10); ctx.fillStyle = "rgba(23,26,46,.82)"; ctx.fill();
       ctx.fillStyle = "#fff"; ctx.font = "800 11.5px Nunito, sans-serif"; ctx.textAlign = "center";
       ctx.fillText(hs.icon + " " + hs.name, px, hy - 117);
+    });
+  }
+  /* streetlamps switch on after dark (v2.5) */
+  if (dkNow > .25 && (theme === "city" || theme === "suburb" || theme === "park")) {
+    var lampXs = theme === "park" ? [.18, .5, .86] : [.07, .27, .5, .73, .93];
+    lampXs.forEach(function (lx) {
+      var x = lx * W, yTop = hz + 4;
+      ctx.strokeStyle = "rgba(30,32,48,.8)"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(x, yTop + 42); ctx.lineTo(x, yTop); ctx.stroke();
+      var lg = ctx.createRadialGradient(x, yTop, 2, x, yTop, 48);
+      lg.addColorStop(0, "rgba(255,216,140," + (.5 * dkNow).toFixed(3) + ")"); lg.addColorStop(1, "rgba(255,216,140,0)");
+      ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(x, yTop, 48, 0, 6.29); ctx.fill();
+      ellipse(x, yTop, 4.5, 4.5, "#ffe9b0");
     });
   }
   /* water shimmer (v2.1): sun glints dancing on the sea + the park pond */
@@ -2009,8 +2221,9 @@ function draw(t) {
     drawIsoRoom(t);
   } else if (place.kind === "indoor") {
     drawRoom(wall, floor);
-    if (place.theme === "home") drawWindow(W * .08, H * .10, W * .16, H * .18, false);
-    if (place.theme === "cafe") drawWindow(W * .70, H * .10, W * .20, H * .20, false);
+    var nightWin = darkFactor() > .5;
+    if (place.theme === "home") drawWindow(W * .08, H * .10, W * .16, H * .18, nightWin);
+    if (place.theme === "cafe") drawWindow(W * .70, H * .10, W * .20, H * .20, nightWin);
     if (place.theme === "club") {
       ctx.globalAlpha = .45;
       for (var i = 0; i < 4; i++) {
@@ -2127,13 +2340,18 @@ function draw(t) {
   }
 
   if (camZoom !== 1) ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawDayGrade(place); /* day/night + golden-hour grading (v2.5) */
   if (photoMode) {
     var vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .25, W / 2, H / 2, Math.max(W, H) * .72);
     vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.35)");
     ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
   }
 
-  if (place.kind === "outdoor" && place.theme !== "beach") drawSnow(t);
+  if (place.kind === "outdoor" && S.weather) {
+    /* weather fronts (v2.5): snow reuses the v0.6 snowfall, rain is new */
+    if (S.weather.kind === "snow") drawSnow(t);
+    else if (S.weather.kind === "rain") drawRain(t);
+  }
   drawFishing(t);
   drawBubbles(t);
   drawEmotes(t);
@@ -2155,7 +2373,17 @@ function updateParticles(dt) {
   }
 }
 
+var clockUiT = 0, clockSaveT = 0;
 function updateActors(dt) {
+  /* the town clock + weather fronts advance with the world (v2.5) */
+  S.clock = clockMinutes() + dt * (1440 / DAY_LEN_MS);
+  var phNow = phaseOf(clockMinutes());
+  if (lastPhase === null) lastPhase = phNow;
+  else if (phNow !== lastPhase) { var prevPh = lastPhase; lastPhase = phNow; onPhaseChange(phNow, prevPh); }
+  ensureWeather();
+  clockUiT += dt; clockSaveT += dt;
+  if (clockUiT > 900) { clockUiT = 0; updateClockChip(); }
+  if (clockSaveT > 20000) { clockSaveT = 0; save(); }
   if (fishing && now() >= fishing.biteAt) doCatch();
   if (shift) {
     if (now() >= shift.endsAt) {
@@ -2212,6 +2440,14 @@ function updateActors(dt) {
   var p = PLACES[S.place];
   for (var i = 0; i < npcs.length; i++) {
     var n = npcs[i];
+    /* heading home for the night (v2.5): walk to the door, then gone */
+    if (n.mode === "gohome") {
+      if (n.moving) {
+        var gsm = stepActor(n, dt, .0003, .011);
+        if (!gsm) { npcs.splice(i, 1); i--; renderPeople(); }
+      } else { npcs.splice(i, 1); i--; renderPeople(); }
+      continue;
+    }
     n.chatT -= dt;
     if (n.chatT <= 0) {
       n.chatT = rnd(14000, 40000);
@@ -2753,6 +2989,7 @@ function goTo(place) {
 function updateHud() {
   $("#coinCount").textContent = fmt(S.coins);
   $("#gemCount").textContent = fmt(S.gems);
+  updateClockChip();
   var L = levelOf(S.xp);
   $("#chipLevel").textContent = "Lv " + L.lv;
   $("#chipName").textContent = S.player.name;
@@ -3306,6 +3543,12 @@ $$("[data-go]").forEach(function (b) {
 });
 $("#coinPill").onclick = function () { openSheet("bank"); };
 $("#gemPill").onclick = function () { openSheet("bank"); };
+$("#clockPill").onclick = function () {
+  var ph = phaseOf(clockMinutes());
+  var w = S.weather ? S.weather.kind : "clear";
+  toast("It's " + fmtClock() + " — " + ph + " in BugzVille" + (w === "clear" ? ", clear skies" : w === "rain" ? ", raining 🌧️" : ", snowing ❄️"));
+  sfx("click");
+};
 $("#profileBtn").onclick = function () { openSheet("profile"); };
 $("#btnWaveAll").onclick = function () { wave(); };
 /* v1.1: the old Actions dock buttons are gone — every action now lives
@@ -3458,6 +3701,8 @@ function startGame() {
   $("#app").hidden = false;
   resize();
   rollDay();
+  ensureWeather(); /* a weather front is always rolling (v2.5) */
+  lastPhase = phaseOf(clockMinutes());
   updateHud();
   renderQuestMini();
   goTo(S.place);

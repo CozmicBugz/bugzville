@@ -426,3 +426,11 @@ button { cursor: pointer; }
    against the top of its pill. */
 .scene-toolbar{flex-direction:column;align-items:flex-start}
 .scene-toolbar .theme-bar{flex-wrap:wrap}
+
+/* v2.5: the Yard shares the town sky — night tint + weather overlays,
+   driven by classes script.js sets from the town save */
+.room.in-yard.wx-night{filter:brightness(.74) saturate(.92)}
+.room.in-yard.wx-rain:before,.room.in-yard.wx-snow:before{content:"";position:absolute;inset:0;z-index:40;pointer-events:none}
+.room.in-yard.wx-rain:before{background-image:repeating-linear-gradient(103deg,transparent 0 11px,rgba(174,194,224,.38) 11px 12.5px,transparent 12.5px 23px);background-size:230px 230px;animation:wxfall .55s linear infinite}
+.room.in-yard.wx-snow:before{background-image:radial-gradient(2.2px 2.2px at 24px 34px,rgba(255,255,255,.95) 50%,transparent 52%),radial-gradient(1.6px 1.6px at 84px 96px,rgba(255,255,255,.8) 50%,transparent 52%),radial-gradient(2.8px 2.8px at 150px 60px,rgba(255,255,255,.9) 50%,transparent 52%),radial-gradient(1.8px 1.8px at 200px 130px,rgba(255,255,255,.75) 50%,transparent 52%);background-size:230px 230px;animation:wxfall 3.4s linear infinite}
+@keyframes wxfall{from{background-position:0 -230px}to{background-position:-46px 230px}}
