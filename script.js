@@ -530,6 +530,7 @@ $("#bonusButton").addEventListener("click", () => {
 
 $("#cameraButton").addEventListener("click", () => {
   room.classList.toggle("photo-mode");
+  $("#photoSaveButton").hidden = !room.classList.contains("photo-mode");
   showToast(room.classList.contains("photo-mode") ? "Photo mode on" : "Photo mode off");
 });
 
@@ -1034,6 +1035,7 @@ function isoDraw(t) {
     else if (it.c === isoChars.jake) isoDrawChar(ctx, it.c, typeof jakeSprite !== "undefined" ? jakeSprite.sheet : null, t, false);
     else if (it.c === isoChars.mia) isoDrawChar(ctx, it.c, roomNpcSheets.mia, t, false);
     else if (it.c === isoChars.leo) isoDrawChar(ctx, it.c, roomNpcSheets.leo, t, false);
+    else if (it.c.sheet) isoDrawChar(ctx, it.c, it.c.sheet, t, false); /* party guests carry their own sheet (v2.7) */
     else isoDrawChar(ctx, it.c, null, t, true);
   });
   /* dust motes in the window light */
@@ -1106,6 +1108,49 @@ function isoUpdate(dt, t) {
     a.x += adx / ad * Math.min(step, ad); a.y += ady / ad * Math.min(step, ad);
     isoFace(a, adx, ady, true); a.moving = true; a.col = Math.floor(t * 8) % 3;
   } else a.col = 0;
+  /* party guests (v2.7): wander, compliment the decor, leave on time */
+  if (roomsParty) {
+    if (Date.now() >= roomsParty.endsAt) {
+      roomsParty.guests.forEach((k) => { delete isoChars[k]; });
+      roomsParty = null;
+      chatBubble.textContent = "🎉 The party winds down — thanks for coming!";
+      chatBubble.classList.add("show");
+      showToast("Party over — thanks for coming! 🎉");
+    } else {
+      roomsParty.guests.forEach((k) => {
+        const g = isoChars[k];
+        if (!g) return;
+        g.moving = false;
+        if (g.path.length) {
+          const tgt = g.path[0], cx = tgt.x + .5, cy = tgt.y + .5;
+          const dx = cx - g.x, dy = cy - g.y, dist = Math.hypot(dx, dy);
+          const step = 3.2 * dt;
+          if (dist < step) { g.x = cx; g.y = cy; g.path.shift(); }
+          else { g.x += dx / dist * step; g.y += dy / dist * step; }
+          if (dist > .01) { isoFace(g, dx, dy, false); g.moving = true; g.col = 1 + Math.floor(t * 9) % 8; }
+        }
+        if (!g.moving) {
+          g.col = 0;
+          g.waitT -= dt * 1000;
+          if (g.waitT <= 0) {
+            g.waitT = 2600 + Math.random() * 3200;
+            for (let tries = 0; tries < 8; tries++) {
+              const tx2 = Math.floor(Math.random() * GRID_W), ty2 = Math.floor(Math.random() * GRID_H);
+              if (!isoBlocked(tx2, ty2)) { const pth = isoPath(Math.floor(g.x), Math.floor(g.y), tx2, ty2); if (pth.length) { g.path = pth; break; } }
+            }
+          }
+        }
+        g.chatT -= dt * 1000;
+        if (g.chatT <= 0) {
+          g.chatT = 9000 + Math.random() * 9000;
+          const n = (isoSave[currentRoomName] || []).length;
+          const line = n >= 5 ? "This place is AMAZING 🤩" : n >= 2 ? "Love the decorating in here!" : "Cozy in here! 🏠";
+          chatBubble.textContent = g.name + ": " + line;
+          chatBubble.classList.add("show");
+        }
+      });
+    }
+  }
 }
 function isoLoop(ts) {
   if (!room.classList.contains("iso-on")) { isoRaf = 0; return; }
@@ -1399,5 +1444,73 @@ function initRoomSprites() {
   ashImg.onerror = () => {}; /* CSS Ash stays */
   ashImg.src = "assets/lpc/ash.png";
 }
+/* ---------- house parties + photo capture (v2.7) ----------
+   Party: friends at 30+ hearts in the town save visit the iso rooms
+   as LPC sprites, wander, and compliment the decor in the chat
+   bubble. Photo: the iso canvas rasterises to a framed PNG; the
+   Yard is a DOM scene and the preload exposes no capture IPC, so
+   photos honestly snap indoors only. */
+let roomsParty = null;
+const ROOM_GUESTS = {
+  Nora:  { g: "f", skinI: 3, hairI: 0, hs: "plain",    torso: "torso_tshirt_f_c3" },
+  Pip:   { g: "f", skinI: 4, hairI: 1, hs: "ponytail", torso: "torso_tshirt_f_c1" },
+  Junie: { g: "f", skinI: 5, hairI: 5, hs: "long",     torso: "torso_tshirt_f_c6" },
+  Marco: { g: "m", skinI: 6, hairI: 6, hs: "plain",    torso: "torso_tshirt_m_c7" },
+  Tess:  { g: "f", skinI: 0, hairI: 7, hs: "bun",      torso: "torso_tshirt_f_c5" },
+  Asher: { g: "m", skinI: 1, hairI: 3, hs: "plain",    torso: "torso_tshirt_m_c4" },
+  Otis:  { g: "m", skinI: 0, hairI: 1, hs: "plain",    torso: "torso_tshirt_m_c0" },
+  Wren:  { g: "f", skinI: 2, hairI: 0, hs: "long",     torso: "torso_tshirt_f_c2" },
+  Dax:   { g: "m", skinI: 1, hairI: 3, hs: "mohawk",   torso: "torso_tshirt_m_c4" },
+  Lola:  { g: "f", skinI: 3, hairI: 0, hs: "bun",      torso: "torso_tshirt_f_c3" }
+};
+function townFriends() {
+  try {
+    const t = JSON.parse(localStorage.getItem("yoville-save-v1") || "null");
+    return (t && t.friends) || {};
+  } catch { return {}; }
+}
+async function startRoomsParty() {
+  if (roomsParty) { showToast("The party's already going! 🎉"); return; }
+  if (!isoHandlesRoom()) { showToast("Head into the Living Room, Bedroom or Kitchen to host 🎉"); return; }
+  const fr = townFriends();
+  const names = Object.keys(ROOM_GUESTS).filter((nm) => (fr[nm] || 0) >= 30).slice(0, 2);
+  if (!names.length) { showToast("No close friends yet — reach 30❤️ with someone in Town first"); return; }
+  roomsParty = { endsAt: Date.now() + 180000, guests: [] };
+  for (const nm of names) {
+    const d = ROOM_GUESTS[nm];
+    const sheet = await lpcLoadSheet(lpcLayerNames(d.g, d.skinI, d.hairI, d.hs, d.torso, "legs_pants_" + d.g + "_p0"));
+    const key = "guest" + nm;
+    isoChars[key] = { x: 4.5 + roomsParty.guests.length * 1.2, y: 7.3, row: 2, col: 0, path: [], moving: false, name: nm, sheet, guest: true, waitT: 1200 + roomsParty.guests.length * 700, chatT: 3500 + roomsParty.guests.length * 2000 };
+    roomsParty.guests.push(key);
+  }
+  chatBubble.textContent = "🎉 " + names.join(" & ") + " came over for a party!";
+  chatBubble.classList.add("show");
+  showToast("Party started! 🎉 " + names.join(", ") + " came over");
+}
+$("#partyButton").addEventListener("click", startRoomsParty);
+function roomsCapture() {
+  if (!isoHandlesRoom() || !isoCv) { showToast("Photos snap in the indoor rooms 📷 — head inside!"); return false; }
+  const out = document.createElement("canvas");
+  out.width = isoCv.width; out.height = isoCv.height;
+  const octx = out.getContext("2d");
+  octx.drawImage(isoCv, 0, 0);
+  const u = out.width / 900, bw = Math.max(10, Math.round(14 * u));
+  octx.strokeStyle = "#ffffff"; octx.lineWidth = bw;
+  octx.strokeRect(bw / 2, bw / 2, out.width - bw, out.height - bw);
+  octx.font = "900 " + Math.round(20 * u) + "px Nunito, sans-serif";
+  octx.textAlign = "right";
+  octx.shadowColor = "rgba(0,0,0,.45)"; octx.shadowBlur = 6 * u;
+  octx.fillStyle = "#ffffff";
+  octx.fillText("🪲 BugzVille — My Rooms", out.width - 22 * u, out.height - 20 * u);
+  const a = document.createElement("a");
+  a.download = "bugzville-rooms-" + Date.now() + ".png";
+  a.href = out.toDataURL("image/png");
+  document.body.appendChild(a); a.click(); a.remove();
+  showToast("Photo saved 📸");
+  return a.href.length;
+}
+window.__bzRoomsPhoto = { capture: roomsCapture };
+$("#photoSaveButton").addEventListener("click", roomsCapture);
+
 initRoomSprites();
 applyTownSky();

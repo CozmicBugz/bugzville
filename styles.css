@@ -230,3 +230,9 @@ h1,h2,h3,h4{font-family:var(--display);margin:0;line-height:1.2}
 .mem-card.open{background:#2e4a7a;border-color:#6fb8ff}
 .mem-card.won{background:#1d4030;border-color:#3ecfa0}
 .catcher-cv{border-radius:12px;max-width:100%;cursor:crosshair}
+
+/* Photo mode (v2.7): clean capture — chrome hides, a small bar remains */
+body.photo-on .rail,body.photo-on .dock,body.photo-on .topbar{visibility:hidden}
+.photo-bar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:8px;z-index:55;background:rgba(20,14,36,.72);padding:8px;border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.photo-bar[hidden]{display:none}
+.photo-bar .arc-btn{font-size:13.5px}

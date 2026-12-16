@@ -644,6 +644,7 @@ function selfItems(p) {
     { label: "😴 Sleep", fn: sleepButton }
   ];
   if (S.place === "bank") { rollDay(); if (!S.daily.bonus) items.push({ label: "🏦 Collect daily allowance", fn: collectAllowance }); }
+  if (S.place === "home") items.push({ label: "🎉 Invite friends to a party", fn: inviteParty });
   if (S.place === "beach" || S.place === "park") items.push({ label: "🎣 Fish", fn: startFishing });
   if (S.place === "market") items.push({ label: "🐟 Sell catch", fn: sellCatch });
   if (S.place === "cafe" || S.place === "market") items.push({ label: "💼 Work a shift", fn: startShift });
@@ -651,6 +652,60 @@ function selfItems(p) {
   for (var i = 0; i < S.cars.length; i++) if (S.cars[i].id === S.activeCar) car = S.cars[i];
   if (car && car.park && car.park[S.place]) items.push({ label: "🔑 Drive", fn: drive });
   return items;
+}
+
+/* ---------------- HOUSE PARTIES (v2.7) ----------------
+   Invite close friends (friendship >= 30) over to My Home: they path
+   in, wander, sit on furniture, and compliment the decor (grander
+   compliments the more you've placed). After ~3 minutes they head
+   home and everyone gains +4 friendship. */
+var party = null;
+function partyLine() {
+  var n = (S.placed.home || []).length;
+  if (n >= 7) return pick(["This place is AMAZING 🤩", "Best. House. Ever.", "You should charge entry 😄", "I never want to leave!"]);
+  if (n >= 3) return pick(["Love what you've done with the place!", "So cozy in here 🏠", "Great vibes ✨", "That decor though! 😍"]);
+  return pick(["Cozy in here!", "Nice place 🏠", "Thanks for having us!", "Party time 🎉"]);
+}
+function inviteParty() {
+  if (S.place !== "home") { toast("Parties happen at My Home 🏠"); return; }
+  if (party) { toast("The party's already going! 🎉"); return; }
+  var guests = NPC_NAMES.filter(function (nm) {
+    return nm !== "Ash" && friendPts(nm) >= 30 && !npcs.some(function (x) { return x.name === nm; });
+  }).slice(0, 3);
+  if (!guests.length) { toast("No close friends yet — reach 30❤️ with someone first (People tab)"); sfx("error"); return; }
+  party = { endsAt: now() + 180000, guests: guests.slice() };
+  guests.forEach(function (nm, gi) {
+    var li = NPC_NAMES.indexOf(nm);
+    var look = NPC_LOOKS[li % NPC_LOOKS.length];
+    var g = {
+      id: "party" + gi, name: nm,
+      x: .5, y: .9, tx: .5, ty: .9, moving: false, wait: 500 + gi * 400, walk: 0,
+      skin: look.skin, hair: look.hair, shirt: look.shirt,
+      hairStyle: HAIRSTYLES[li % HAIRSTYLES.length].id,
+      action: "wave", actionT: 0, chatT: 2200 + gi * 1600, party: true
+    };
+    npcs.push(g);
+    setActorTarget(g, rnd(.2, .8), rnd(.25, .7));
+    chatLine(nm, "arrived at your party! 🎉");
+  });
+  renderPeople();
+  toast("Party started! 🎉 " + guests.join(", ") + " came over");
+  sfx("pop");
+}
+function updateParty() {
+  if (!party) return;
+  if (S.place !== "home") { party = null; return; }
+  if (now() >= party.endsAt) {
+    party.guests.forEach(function (nm) {
+      for (var i = 0; i < npcs.length; i++) {
+        if (npcs[i].name === nm && npcs[i].party) { sendHome(npcs[i]); break; }
+      }
+      addFriend(nm, 4);
+    });
+    chatLine("🎉 Party", "The party winds down — guests head home (+4❤️ each)");
+    toast("Party over — thanks for coming! +4❤️ each 🎉");
+    party = null;
+  }
 }
 
 /* Jobs (v1.0): work a 30-second shift at the Café or the Market */
@@ -2666,6 +2721,7 @@ function updateActors(dt) {
   if (lastPhase === null) lastPhase = phNow;
   else if (phNow !== lastPhase) { var prevPh = lastPhase; lastPhase = phNow; onPhaseChange(phNow, prevPh); }
   ensureWeather();
+  updateParty();
   clockUiT += dt; clockSaveT += dt;
   if (clockUiT > 900) { clockUiT = 0; updateClockChip(); }
   if (clockSaveT > 20000) { clockSaveT = 0; save(); }
@@ -2736,7 +2792,8 @@ function updateActors(dt) {
     n.chatT -= dt;
     if (n.chatT <= 0) {
       n.chatT = rnd(14000, 40000);
-      if (Math.random() < .35) say(n.name, pick(CHATTER), n.x, n.y - .1);
+      if (n.party) { if (Math.random() < .65) say(n.name, partyLine(), n.x, n.y - .1); }
+      else if (Math.random() < .35) say(n.name, pick(CHATTER), n.x, n.y - .1);
     }
     /* routines (v1.8): sitting is a state of its own */
     if (n.mode === "sitting") {
@@ -3883,11 +3940,61 @@ window.__bzAudio = {
   club: function () { return music.clubGain ? Math.round(music.clubGain.gain.value * 100) / 100 : -1; },
   counts: function () { return { step: sfxCounts.step, door: sfxCounts.door, ching: sfxCounts.ching }; }
 };
-$("#btnPhoto").onclick = function () {
-  photoMode = !photoMode;
-  this.classList.toggle("on", photoMode);
-  toast(photoMode ? "Photo mode 📷" : "Photo mode off");
+/* Photo mode (v2.7): clean capture mode. The camera button hides the
+   UI chrome and opens a small capture bar; Capture rasterises the
+   stage canvas (with an optional BugzVille frame + watermark) and
+   downloads a real PNG. Poses trigger the player's emotes/actions. */
+var photoFrame = true, poseIdx = 0;
+function setPhotoMode(on) {
+  photoMode = on;
+  $("#btnPhoto").classList.toggle("on", on);
+  document.body.classList.toggle("photo-on", on);
+  $("#photoBar").hidden = !on;
+  if (on) toast("Photo mode 📷 — Capture saves a real PNG");
+}
+var POSES = [
+  { label: "👋 Wave", fn: function () { wave(); } },
+  { label: "💃 Dance", fn: function () { dance(); } },
+  { label: "❤️ Love", fn: function () { spawnEmote(player, "❤️"); burst(player.x, player.y - .1, "#ff5c8a", 12); sfx("pop"); } },
+  { label: "🪑 Sit", fn: function () { sitAction(); } }
+];
+function photoPose() {
+  var p = POSES[poseIdx % POSES.length]; poseIdx++;
+  p.fn();
+  toast("Pose: " + p.label);
+}
+function capturePhoto() {
+  var out = document.createElement("canvas");
+  out.width = stage.width; out.height = stage.height;
+  var octx = out.getContext("2d");
+  octx.drawImage(stage, 0, 0);
+  if (photoFrame) {
+    var u = stage.width / 900, bw = Math.max(10, Math.round(14 * u));
+    octx.strokeStyle = "#ffffff"; octx.lineWidth = bw;
+    octx.strokeRect(bw / 2, bw / 2, out.width - bw, out.height - bw);
+    octx.font = "900 " + Math.round(20 * u) + "px Nunito, sans-serif";
+    octx.textAlign = "right";
+    octx.shadowColor = "rgba(0,0,0,.45)"; octx.shadowBlur = 6 * u;
+    octx.fillStyle = "#ffffff";
+    octx.fillText("🪲 BugzVille", out.width - 22 * u, out.height - 20 * u);
+  }
+  var a = document.createElement("a");
+  a.download = "bugzville-photo-" + Date.now() + ".png";
+  a.href = out.toDataURL("image/png");
+  document.body.appendChild(a); a.click(); a.remove();
+  sfx("pop");
+  toast("Photo saved 📸");
+  return a.href.length;
+}
+window.__bzPhoto = { capture: capturePhoto, mode: function () { return photoMode; }, set: setPhotoMode };
+$("#btnPhoto").onclick = function () { setPhotoMode(!photoMode); };
+$("#photoSnap").onclick = capturePhoto;
+$("#photoPose").onclick = photoPose;
+$("#photoFrameBtn").onclick = function () {
+  photoFrame = !photoFrame;
+  this.textContent = photoFrame ? "🖼️ Frame: on" : "🖼️ Frame: off";
 };
+$("#photoExit").onclick = function () { setPhotoMode(false); };
 $("#btnZoom").onclick = function () {
   camZoom = camZoom === 1 ? 1.35 : 1;
   this.classList.toggle("on", camZoom !== 1);
