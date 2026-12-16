@@ -2,6 +2,28 @@
 
 A browser-based social room game with an isometric-style room, walkable avatar, NPC, chat panel, furniture shop, room editor, and ambient audio.
 
+## Get the game
+
+```sh
+git clone https://github.com/CozmicBugz/yoworld-social-game.git
+cd yoworld-social-game
+npm install
+npm start
+```
+
+Already have it? Just `git pull` — the game is plain HTML/CSS/JS, no build step, and `node_modules/` is never committed (it's in `.gitignore`), so pulls stay small and clean.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `index.html` + `game.js` + `styles.css` | **YoVille town** — the front door: 10 places, walking, cars, shops, quests |
+| `home.html` + `script.js` + `rooms.css` | **YoWorld rooms** — 5 themes, Living/Bedroom/Yard, Mia, Leo, Ash |
+| `main.js` + `preload.js` | Electron desktop shell |
+| `package.json` | App version + the list of files the packaged app ships |
+| `screenshots/` | Verified in-app screenshots |
+| `SPEC.md` | The frozen build spec for the room game |
+
 Five switchable room themes (Galaxy Loft is the default): Galaxy Loft, Cozy Reading, Gamer Hangout, Christmas Cozy, and Sunset Beach. Use the theme buttons in the scene toolbar; your choice is remembered on this device.
 
 More to do: talk to Mia or Leo, pet Ash the dog, collect the moving coin star (+25 coins), cycle outfits in Wardrobe, and buy theme furniture in the Shop — Telescope, Bookshelf, Gaming Desk, and Christmas Tree jump you straight to their room theme.
