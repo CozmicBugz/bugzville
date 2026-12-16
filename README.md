@@ -40,6 +40,8 @@ v0.7: **Ash by your side** — Ash the dog is now your companion in town: a blac
 
 v0.8: **Gone fishing** — a 🎣 Fish action in the dock: cast at the Beach (into the sea) or the Park (new fishing pond), wait for a bite (2–4.5s), and reel in anything from an Old Boot (1c) to a Golden Koi (90c). Catches collect in a saved catch bag; the 🐟 Sell action turns the whole bag into coins at the Market — into the shared wallet, so fishing money spends in your rooms too. +4 XP per catch, +5 per sale. Walking or changing places reels your line in.
 
+v0.9: **The Kitchen** — My Rooms gains a fourth room with a tile floor: a fridge, a stove, and a breakfast table, styled per theme. Click the **fridge** for a random snack (+2 XP) while Mia or Leo comments in the chat bubble; click the **stove** to cook a random dish for +10–20 coins and +8 XP (one-minute cooldown while the stove cools, saved with the game).
+
 ## Run as an Electron app (desktop)
 
 ```sh

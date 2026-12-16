@@ -24,6 +24,7 @@ let currentTheme = "galaxy";
 let outfit = Number.isFinite(save.outfit) ? save.outfit : 0;
 let xp = Number.isFinite(save.xp) ? save.xp : 0;
 let bonusDate = save.bonusDate || "";
+let lastCook = save.lastCook || 0;
 function level() { return 12 + Math.floor(xp / 100); }
 function gainXP(amount, why) {
   const before = level();
@@ -37,7 +38,7 @@ coinCount.textContent = formatCoins(coins);
 { const badge = $(".level"); if (badge) badge.textContent = level(); }
 function persist() {
   try {
-    localStorage.setItem("yoworld-save", JSON.stringify({ coins, quest: questCount, visited: [...visitedThemes], rewarded: questRewarded, outfit, xp, bonusDate }));
+    localStorage.setItem("yoworld-save", JSON.stringify({ coins, quest: questCount, visited: [...visitedThemes], rewarded: questRewarded, outfit, xp, bonusDate, lastCook }));
     localStorage.setItem("yoworld-wallet", JSON.stringify({ coins }));
     localStorage.setItem("yoworld-theme", currentTheme);
   } catch {}
@@ -216,6 +217,36 @@ $$(".furniture").forEach((item) => {
   });
 });
 
+/* ===== v0.9: Kitchen — fridge snacks + stove cooking ===== */
+const SNACKS = ["a leftover slice of pizza 🍕", "a cheese stick 🧀", "grapes 🍇", "a cookie 🍪", "yogurt 🥄", "an apple 🍎"];
+const SNACK_LINES = ["Mia: Midnight snack run? Same. 💛", "Leo: Save me a bite! 😄", "Mia: The fridge light is our nightlight now.", "Leo: Chef Jake strikes again."];
+const DISHES = ["Pancakes", "Grilled cheese", "Pasta", "Stir fry", "Tomato soup", "Quesadillas"];
+const fridgeEl = $(".fridge");
+if (fridgeEl) fridgeEl.addEventListener("click", () => {
+  if (editMode) return;
+  const snack = SNACKS[Math.floor(Math.random() * SNACKS.length)];
+  gainXP(2);
+  showToast(`You grabbed ${snack}`);
+  chatBubble.textContent = SNACK_LINES[Math.floor(Math.random() * SNACK_LINES.length)];
+  chatBubble.classList.add("show");
+  clearTimeout(chatBubble.timer);
+  chatBubble.timer = setTimeout(() => chatBubble.classList.remove("show"), 2600);
+});
+const stoveEl = $(".stove");
+if (stoveEl) stoveEl.addEventListener("click", () => {
+  if (editMode) return;
+  const nowMs = Date.now();
+  if (nowMs - lastCook < 60000) { showToast("The stove is still hot — give it a minute 🍳"); return; }
+  lastCook = nowMs;
+  const dish = DISHES[Math.floor(Math.random() * DISHES.length)];
+  const pay = 10 + Math.floor(Math.random() * 11);
+  coins += pay;
+  coinCount.textContent = formatCoins(coins);
+  gainXP(8);
+  persist();
+  showToast(`You cooked ${dish}! +${pay} coins 🍳`);
+});
+
 $$(".shop-item").forEach((item) => {
   item.addEventListener("click", () => {
     const cost = Number(item.dataset.cost);
@@ -319,8 +350,9 @@ $$(".friend-row").forEach((row) => {
 function setRoom(name) {
   room.classList.toggle("in-bedroom", name === "bedroom");
   room.classList.toggle("in-yard", name === "yard");
+  room.classList.toggle("in-kitchen", name === "kitchen");
   $$(".room-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.room === name));
-  showToast(name === "bedroom" ? "Bedroom — cozy!" : name === "yard" ? "The Yard — fresh air!" : "Living Room");
+  showToast(name === "bedroom" ? "Bedroom — cozy!" : name === "yard" ? "The Yard — fresh air!" : name === "kitchen" ? "Kitchen — what's cooking?" : "Living Room");
   gainXP(5);
 }
 $$(".room-btn").forEach((btn) => btn.addEventListener("click", () => setRoom(btn.dataset.room)));
