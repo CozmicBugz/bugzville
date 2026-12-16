@@ -1,0 +1,45 @@
+# Draft — not committed. Would live at .github/workflows/windows-installer.yml
+# Builds the Windows NSIS installer on a real Windows runner (no Wine needed)
+# and uploads it + latest.yml + blockmap to the named GitHub Release,
+# which is what turns on Windows auto-update for that version.
+name: Windows installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach the installer to"
+        required: true
+        default: "v2.9.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      # NSIS only — the portable .exe and AppImage already ship from Linux.
+      # signAndEditExecutable is already false in package.json, so no
+      # signing tools are needed on the runner.
+      - run: npx electron-builder --win nsis --publish never
+
+      - name: Upload installer to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ inputs.tag }}" \
+            dist/*.exe dist/latest.yml dist/*.blockmap \
+            --clobber
