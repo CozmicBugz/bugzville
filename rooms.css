@@ -405,6 +405,18 @@ button { cursor: pointer; }
 .avatar.sprited .body{display:none}
 .npc.sprited .npc-body{display:none}
 .pet.sprited .pet-tail,.pet.sprited .pet-body,.pet.sprited .pet-head{display:none}
+/* ===== v2.4: isometric room engine =====
+   Indoor rooms (living / bedroom / kitchen) render on #isoCanvas;
+   the CSS wall/floor/actors hide (visibility, so the coin star —
+   a child of .floor — can stay visible and clickable above the
+   canvas). The Yard keeps the original CSS scene. */
+#isoCanvas{position:absolute;inset:0;width:100%;height:100%;z-index:5;display:none}
+.room.iso-on #isoCanvas{display:block}
+.room.iso-on .wall,.room.iso-on .floor{visibility:hidden}
+.room.iso-on .coin-star{visibility:visible}
+.room.iso-on .lighting-glow,.room.iso-on .atmosphere,.room.iso-on .string-lights{display:none}
+.room.iso-on .decor-piece{display:none}
+
 /* ===== v2.0.1: scene toolbar layout =====
    The toolbar is a column of three pill groups (actions / themes /
    rooms), each group a wrapping flex row of its own — groups can

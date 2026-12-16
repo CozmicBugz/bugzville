@@ -23,6 +23,8 @@ let decor = Array.isArray(save.decor) ? save.decor : [];
 let currentRoomName = "living";
 let pendingInv = null;
 let selDecor = null;
+/* v2.4: iso room layouts live in their own field of the same save */
+let isoSave = (save.iso && typeof save.iso === "object") ? save.iso : null;
 const ITEM_ICONS = { "Potted Palm": "🪴", "Cozy Chair": "🪑", "Happy Lamp": "💡", "Beach Poster": "🖼️", "Telescope": "🔭", "Bookshelf": "📚", "Gaming Desk": "🖥️", "Christmas Tree": "🎄" };
 let questCount = Number.isFinite(save.quest) ? save.quest : 0;
 let visitedThemes = new Set(save.visited || []);
@@ -45,7 +47,7 @@ coinCount.textContent = formatCoins(coins);
 { const badge = $(".level"); if (badge) badge.textContent = level(); }
 function persist() {
   try {
-    localStorage.setItem("yoworld-save", JSON.stringify({ coins, quest: questCount, visited: [...visitedThemes], rewarded: questRewarded, outfit, xp, bonusDate, lastCook, inv, decor }));
+    localStorage.setItem("yoworld-save", JSON.stringify({ coins, quest: questCount, visited: [...visitedThemes], rewarded: questRewarded, outfit, xp, bonusDate, lastCook, inv, decor, iso: isoSave }));
     localStorage.setItem("yoworld-wallet", JSON.stringify({ coins }));
     localStorage.setItem("yoworld-theme", currentTheme);
   } catch {}
@@ -110,6 +112,7 @@ function formatCoins(value) {
 }
 
 room.addEventListener("click", (event) => {
+  if (typeof isoHandlesRoom === "function" && isoHandlesRoom()) return; /* v2.4: the iso canvas owns clicks in indoor rooms */
   if (editMode) {
     /* v1.6: with an inventory item in hand, a room click places it */
     if (pendingInv && !event.target.closest(".decor-piece")) {
@@ -230,7 +233,7 @@ $("#editButton").addEventListener("click", () => {
   const drawer = $("#decorDrawer");
   if (drawer) drawer.hidden = !editMode;
   if (editMode) { renderDecorChips(); showToast("Decorating — pick an item from the drawer below"); }
-  else { pendingInv = null; selDecor = null; renderDecor(); showToast("Room saved"); }
+  else { pendingInv = null; selDecor = null; if (typeof isoEditReset === "function") isoEditReset(); renderDecor(); showToast("Room saved"); }
 });
 
 /* ===== v1.6: decorate drawer — inventory, drag, rotate, store ===== */
@@ -259,6 +262,7 @@ function renderDecorChips() {
 }
 function renderDecor() {
   $$(".decor-piece", room).forEach((el) => el.remove());
+  if (typeof isoHandlesRoom === "function" && isoHandlesRoom()) return; /* v2.4: decor lives on the iso canvas indoors */
   decor.forEach((d) => {
     if (d.room !== currentRoomName) return;
     const el = document.createElement("div");
@@ -324,6 +328,7 @@ function renderDecor() {
 }
 const rotateBtn = $("#decorRotateBtn");
 if (rotateBtn) rotateBtn.addEventListener("click", () => {
+  if (typeof isoHandlesRoom === "function" && isoHandlesRoom()) { isoRotateSelected(); return; } /* v2.4 */
   if (!selDecor) { showToast("Click a placed piece first"); return; }
   selDecor.r = ((selDecor.r || 0) + 90) % 360;
   persist(); renderDecor();
@@ -344,8 +349,9 @@ $$(".furniture").forEach((item) => {
 const SNACKS = ["a leftover slice of pizza 🍕", "a cheese stick 🧀", "grapes 🍇", "a cookie 🍪", "yogurt 🥄", "an apple 🍎"];
 const SNACK_LINES = ["Mia: Midnight snack run? Same. 💛", "Leo: Save me a bite! 😄", "Mia: The fridge light is our nightlight now.", "Leo: Chef Jake strikes again."];
 const DISHES = ["Pancakes", "Grilled cheese", "Pasta", "Stir fry", "Tomato soup", "Quesadillas"];
-const fridgeEl = $(".fridge");
-if (fridgeEl) fridgeEl.addEventListener("click", () => {
+/* v2.4: the logic lives in named functions so the iso canvas can
+   trigger the exact same interactions as the old DOM pieces */
+function fridgeSnack() {
   if (editMode) return;
   const snack = SNACKS[Math.floor(Math.random() * SNACKS.length)];
   gainXP(2);
@@ -354,9 +360,8 @@ if (fridgeEl) fridgeEl.addEventListener("click", () => {
   chatBubble.classList.add("show");
   clearTimeout(chatBubble.timer);
   chatBubble.timer = setTimeout(() => chatBubble.classList.remove("show"), 2600);
-});
-const stoveEl = $(".stove");
-if (stoveEl) stoveEl.addEventListener("click", () => {
+}
+function stoveCook() {
   if (editMode) return;
   const nowMs = Date.now();
   if (nowMs - lastCook < 60000) { showToast("The stove is still hot — give it a minute 🍳"); return; }
@@ -368,7 +373,11 @@ if (stoveEl) stoveEl.addEventListener("click", () => {
   gainXP(8);
   persist();
   showToast(`You cooked ${dish}! +${pay} coins 🍳`);
-});
+}
+const fridgeEl = $(".fridge");
+if (fridgeEl) fridgeEl.addEventListener("click", fridgeSnack);
+const stoveEl = $(".stove");
+if (stoveEl) stoveEl.addEventListener("click", stoveCook);
 
 $$(".shop-item").forEach((item) => {
   item.addEventListener("click", () => {
@@ -405,6 +414,7 @@ function setTheme(name, announce = true) {
   $$(".theme-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.theme === name));
   visitedThemes.add(name);
   updateQuest();
+  if (typeof isoRebuild === "function") isoRebuild(); /* v2.4: theme props + tints follow the theme */
   if (announce) showToast(`${THEMES[name]} — room saved`);
 }
 $$(".theme-btn").forEach((btn) => btn.addEventListener("click", () => setTheme(btn.dataset.theme)));
@@ -477,6 +487,9 @@ $$(".friend-row").forEach((row) => {
 function setRoom(name) {
   currentRoomName = name;
   renderDecor();
+  /* v2.4: indoor rooms run on the iso canvas; the Yard keeps the CSS scene */
+  if (typeof ISO_ROOMS !== "undefined" && ISO_ROOMS.includes(name)) { room.classList.add("iso-on"); isoEnter(name); }
+  else { room.classList.remove("iso-on"); if (typeof isoLeave === "function") isoLeave(); }
   room.classList.toggle("in-bedroom", name === "bedroom");
   room.classList.toggle("in-yard", name === "yard");
   room.classList.toggle("in-kitchen", name === "kitchen");
@@ -503,6 +516,728 @@ $("#cameraButton").addEventListener("click", () => {
 });
 
 $("#profileButton").addEventListener("click", () => showToast(`Jake · Level ${level()} · ${xp} XP`));
+
+/* ===== v2.4: isometric room engine =====
+   Living / Bedroom / Kitchen render on a canvas with the same iso
+   projection family as the town interiors (v1.5): a 10x8 diamond
+   grid, two back walls (right one darker), checker floor, depth
+   sorting by u+v so characters walk behind tall furniture. The Yard
+   keeps the original CSS scene. Fixed scenery (sofa, bed, fridge…)
+   is seeded per room and theme props (bookshelf, tree, desk…) are
+   computed from the active theme — neither is stored. Only decor the
+   player places is persisted, in save.iso[room] as {k,x,y,r,item};
+   old %-positioned decor migrates onto tiles on first load and
+   anything that cannot fit goes back to the inventory. */
+var isoBooted = false;
+const ISO_ROOMS = ["living", "bedroom", "kitchen"];
+const GRID_W = 10, GRID_H = 8;
+const ISO_KINDS = {
+  rug: { w: 3, d: 2, h: 0, flat: true }, sofa: { w: 3, d: 1, h: .7 }, chair: { w: 1, d: 1, h: .62 },
+  table: { w: 2, d: 1, h: .45 }, lamp: { w: 1, d: 1, h: 1.25, glow: "lamp" }, plant: { w: 1, d: 1, h: .95 },
+  shelf: { w: 2, d: 1, h: 1.9 }, desk: { w: 2, d: 1, h: .95 }, bed: { w: 2, d: 3, h: .55 },
+  nightstand: { w: 1, d: 1, h: .5 }, dresser: { w: 2, d: 1, h: 1.0 }, fridge: { w: 1, d: 1, h: 1.7, act: "fridge" },
+  stove: { w: 2, d: 1, h: .7, act: "stove", fire: true }, fireplace: { w: 2, d: 1, h: 1.35, fire: true },
+  woodstove: { w: 1, d: 1, h: 1.3, fire: true }, tree: { w: 1, d: 1, h: 2.0 }, telescope: { w: 1, d: 1, h: 1.1 },
+  beanbag: { w: 1, d: 1, h: .35 }, umbrella: { w: 1, d: 1, h: 1.5 }, art: { w: 1, d: 1, h: .9 }
+};
+const ISO_DECOR_KIND = { "Potted Palm": "plant", "Cozy Chair": "chair", "Happy Lamp": "lamp", "Beach Poster": "art", "Telescope": "telescope", "Bookshelf": "shelf", "Gaming Desk": "desk", "Christmas Tree": "tree" };
+const ISO_SOFA = { galaxy: "#3d3675", cozy: "#5f8a68", gamer: "#2f3f9e", christmas: "#b84a4a", sunset: "#3f8f8a", beach: "#ff8f6b", cabin: "#8a5a34", default: "#7899cf" };
+const ISO_RUG = { galaxy: "#2e2a72", cozy: "#a8c3a0", gamer: "#1d1b4d", christmas: "#72a8b8", sunset: "#f2d38a", beach: "#57b8c9", cabin: "#b04038", default: "#72a8b8" };
+const ISO_FRIDGE = { galaxy: "#8d86c9", christmas: "#e3b7b7", beach: "#bfe8ef", cabin: "#a8b39a", default: "#dde5ee" };
+const ISO_PALETTES = {
+  default:   { bg0: "#a8c4cf", bg1: "#dfe9e4", wallL: "#e7cfb9", wallR: "#d9bfa6", floorA: "#d9a980", floorB: "#c58a64" },
+  galaxy:    { bg0: "#141430", bg1: "#241f4d", wallL: "#372e63", wallR: "#2c2452", floorA: "#7d5a43", floorB: "#6b4a3a", dark: 1 },
+  cozy:      { bg0: "#d9c9a8", bg1: "#f2e7cf", wallL: "#ecd3b4", wallR: "#dfc09c", floorA: "#d9a980", floorB: "#c58a64" },
+  gamer:     { bg0: "#0e1030", bg1: "#1d2148", wallL: "#2c2952", wallR: "#232046", floorA: "#8a6748", floorB: "#75543a", dark: 1 },
+  christmas: { bg0: "#cfe0ea", bg1: "#f4ead2", wallL: "#eed6ba", wallR: "#e2c19e", floorA: "#d9a980", floorB: "#c58a64" },
+  sunset:    { bg0: "#7a3b5e", bg1: "#c96a4a", wallL: "#ee9a6a", wallR: "#dd7f57", floorA: "#d99a68", floorB: "#c5854f" },
+  beach:     { bg0: "#7ec8e3", bg1: "#f2dfae", wallL: "#f7e3ac", wallR: "#efd394", floorA: "#e8cf9e", floorB: "#dec084", bright: 1 },
+  cabin:     { bg0: "#241a12", bg1: "#4a3524", wallL: "#7a5638", wallR: "#66452a", floorA: "#6f4e30", floorB: "#5f4228", dark: 1 }
+};
+function isoPal() { return ISO_PALETTES[currentTheme] || ISO_PALETTES.default; }
+function isoShade(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.min(255, Math.round(((n >> 16) & 255) * f)), g = Math.min(255, Math.round(((n >> 8) & 255) * f)), b = Math.min(255, Math.round((n & 255) * f));
+  return `rgb(${r},${g},${b})`;
+}
+function isoHandlesRoom() { return typeof isoBooted !== "undefined" && isoBooted && ISO_ROOMS.includes(currentRoomName); }
+
+const isoCv = $("#isoCanvas");
+const isoCtx = isoCv ? isoCv.getContext("2d") : null;
+let isoW = 0, isoH = 0;
+let isoPieces = [];
+let isoHover = null, isoSel = null, isoDrag = null, isoDragMoved = false;
+let isoSparks = [], isoMotes = [];
+let isoFps = 0, isoRaf = 0, isoLastT = 0;
+const isoChars = {
+  jake: { x: 5.5, y: 6, row: 2, col: 0, path: [], moving: false, name: "Jake" },
+  mia: { x: 2.5, y: 5.5, row: 2, col: 0, name: "Mia" },
+  leo: { x: 7.5, y: 5.5, row: 2, col: 0, name: "Leo" },
+  ash: { x: 4.6, y: 6.3, row: 2, col: 0, name: "Ash" }
+};
+for (let mi = 0; mi < 10; mi++) isoMotes.push({ x: .4 + Math.random() * 3.4, y: .3 + Math.random() * 2.8, ph: Math.random() * 6.28, sp: .5 + Math.random() });
+
+function isoGeom() {
+  const wh = isoH * .34;
+  const hw = Math.min(isoW * .46, isoH * .79);
+  return { cx: isoW / 2, ty: wh + isoH * .03, hw, hh: hw * GRID_H / (GRID_W * 2), wh };
+}
+function isoToScreen(tx, ty) {
+  const g = isoGeom();
+  return { x: g.cx + (tx / GRID_W - ty / GRID_H) * g.hw, y: g.ty + (tx / GRID_W + ty / GRID_H) * g.hh };
+}
+function isoScreenToTile(px, py) {
+  const g = isoGeom();
+  const a = (px - g.cx) / g.hw, b = (py - g.ty) / g.hh;
+  return { x: (a + b) / 2 * GRID_W, y: (b - a) / 2 * GRID_H };
+}
+function isoTileW() { return 2 * isoGeom().hw / GRID_W; }
+
+function isoSeedPieces(roomName) {
+  if (roomName === "living") return [
+    { k: "rug", x: 3, y: 3, r: 0, fixed: 1 }, { k: "sofa", x: 3, y: 1, r: 0, fixed: 1 },
+    { k: "table", x: 4, y: 3, r: 0, fixed: 1 }, { k: "plant", x: 8, y: 1, r: 0, fixed: 1 },
+    { k: "lamp", x: 1, y: 1, r: 0, fixed: 1 }
+  ];
+  if (roomName === "bedroom") return [
+    { k: "bed", x: 1, y: 1, r: 0, fixed: 1 }, { k: "nightstand", x: 3, y: 1, r: 0, fixed: 1 },
+    { k: "dresser", x: 6, y: 0, r: 0, fixed: 1 }, { k: "rug", x: 4, y: 4, r: 0, fixed: 1 }
+  ];
+  if (roomName === "kitchen") return [
+    { k: "fridge", x: 0, y: 1, r: 0, fixed: 1 }, { k: "stove", x: 2, y: 0, r: 0, fixed: 1 },
+    { k: "table", x: 6, y: 3, r: 0, fixed: 1 }
+  ];
+  return [];
+}
+function isoThemeProps() {
+  if (currentRoomName !== "living") return [];
+  const P = (k, x, y) => ({ k, x, y, r: 0, fixed: 1 });
+  switch (currentTheme) {
+    case "cozy": return [P("shelf", 8, 0), P("chair", 7, 2)];
+    case "galaxy": return [P("shelf", 8, 0), P("chair", 7, 2), P("telescope", 0, 4)];
+    case "gamer": return [P("desk", 7, 0), P("beanbag", 2, 5)];
+    case "christmas": return [P("tree", 9, 2), P("fireplace", 0, 0)];
+    case "beach": return [P("umbrella", 8, 4)];
+    case "cabin": return [P("woodstove", 9, 0), P("chair", 7, 2)];
+    default: return [];
+  }
+}
+function isoFp(p) {
+  const d = ISO_KINDS[p.k];
+  return p.r % 2 ? { w: d.d, d: d.w } : { w: d.w, d: d.d };
+}
+function isoOverlap(a, b) {
+  const fa = isoFp(a), fb = isoFp(b);
+  return a.x < b.x + fb.w && a.x + fa.w > b.x && a.y < b.y + fb.d && a.y + fa.d > b.y;
+}
+function isoFitsIn(list, p, ignore) {
+  const fp = isoFp(p);
+  if (p.x < 0 || p.y < 0 || p.x + fp.w > GRID_W || p.y + fp.d > GRID_H) return false;
+  if (ISO_KINDS[p.k].flat) return true;
+  return !list.some((q) => q !== ignore && !ISO_KINDS[q.k].flat && isoOverlap(p, q));
+}
+function isoRebuild() {
+  if (!isoBooted) return;
+  const list = isoSeedPieces(currentRoomName).concat(isoThemeProps());
+  ((isoSave && isoSave[currentRoomName]) || []).forEach((sp) => {
+    const p = { k: sp.k, x: sp.x, y: sp.y, r: sp.r || 0, item: sp.item, stored: 1, src: sp };
+    if (ISO_KINDS[p.k] && isoFitsIn(list, p)) list.push(p);
+  });
+  isoPieces = list;
+  if (isoSel) isoSel = isoPieces.find((p) => p.src && p.src === isoSel.src) || null; /* rebuilds mint fresh objects — rebind the selection by its save entry */
+}
+function isoMigrate() {
+  if (isoSave) return;
+  isoSave = { living: [], bedroom: [], kitchen: [] };
+  let changed = false;
+  ISO_ROOMS.forEach((roomName) => {
+    const occupied = isoSeedPieces(roomName);
+    decor.filter((d) => d.room === roomName).slice().forEach((d) => {
+      const kind = ISO_DECOR_KIND[d.item];
+      const ix = decor.indexOf(d);
+      if (ix >= 0) decor.splice(ix, 1);
+      changed = true;
+      if (!kind) { inv.push(d.item); return; }
+      const fp = isoFp({ k: kind, r: Math.round((d.r || 0) / 90) % 4 });
+      const bx = Math.max(0, Math.min(GRID_W - fp.w, Math.floor((d.x / 100) * GRID_W)));
+      const by = Math.max(0, Math.min(GRID_H - fp.d, Math.round(((d.y - 38) / 52) * GRID_H)));
+      let placed = null;
+      const offs = [];
+      for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) offs.push([dx, dy]);
+      offs.sort((a, b) => (Math.abs(a[0]) + Math.abs(a[1])) - (Math.abs(b[0]) + Math.abs(b[1])));
+      for (const [dx, dy] of offs) {
+        const cand = { k: kind, x: bx + dx, y: by + dy, r: Math.round((d.r || 0) / 90) % 4 };
+        if (isoFitsIn(occupied, cand)) { placed = cand; break; }
+      }
+      if (placed) { isoSave[roomName].push({ k: kind, x: placed.x, y: placed.y, r: placed.r, item: d.item }); occupied.push(placed); }
+      else inv.push(d.item); /* no tile free — back to inventory, never deleted */
+    });
+  });
+  if (changed) persist();
+}
+function isoBlocked(tx, ty) {
+  return isoPieces.some((p) => {
+    if (ISO_KINDS[p.k].flat) return false;
+    const fp = isoFp(p);
+    return tx >= p.x && tx < p.x + fp.w && ty >= p.y && ty < p.y + fp.d;
+  });
+}
+function isoPath(sx, sy, tx, ty) {
+  if (tx < 0 || ty < 0 || tx >= GRID_W || ty >= GRID_H || isoBlocked(tx, ty)) return [];
+  const key = (x, y) => y * GRID_W + x;
+  const prev = new Map(), seen = new Set([key(sx, sy)]);
+  const queue = [[sx, sy]];
+  while (queue.length) {
+    const [cx, cy] = queue.shift();
+    if (cx === tx && cy === ty) {
+      const path = [];
+      let k = key(tx, ty);
+      while (k !== key(sx, sy)) { path.unshift({ x: k % GRID_W, y: Math.floor(k / GRID_W) }); k = prev.get(k); }
+      return path;
+    }
+    [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => {
+      const nx = cx + dx, ny = cy + dy, k = key(nx, ny);
+      if (nx < 0 || ny < 0 || nx >= GRID_W || ny >= GRID_H || seen.has(k) || isoBlocked(nx, ny)) return;
+      seen.add(k); prev.set(k, key(cx, cy)); queue.push([nx, ny]);
+    });
+  }
+  return [];
+}
+function isoSetJakeTarget(tx, ty) {
+  let path = isoPath(Math.floor(isoChars.jake.x), Math.floor(isoChars.jake.y), tx, ty);
+  if (!path.length && isoBlocked(tx, ty)) {
+    for (let r = 1; r <= 2 && !path.length; r++)
+      for (let dx = -r; dx <= r && !path.length; dx++)
+        for (let dy = -r; dy <= r && !path.length; dy++)
+          path = isoPath(Math.floor(isoChars.jake.x), Math.floor(isoChars.jake.y), tx + dx, ty + dy);
+  }
+  isoChars.jake.path = path;
+}
+
+/* ---------- drawing ---------- */
+function isoPoly(ctx, pts, fill) {
+  ctx.beginPath();
+  pts.forEach((pt, i) => i ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y));
+  ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+}
+function isoDiamond(ctx, tx, ty, w, d, fill) {
+  isoPoly(ctx, [isoToScreen(tx, ty), isoToScreen(tx + w, ty), isoToScreen(tx + w, ty + d), isoToScreen(tx, ty + d)], fill);
+}
+function isoBoxWH(ctx, x, y, w, d, hPx, top, left, right, base) {
+  const b = base || 0;
+  const c1 = isoToScreen(x, y), c2 = isoToScreen(x + w, y);
+  const c3 = isoToScreen(x + w, y + d), c4 = isoToScreen(x, y + d);
+  const dn = (pt) => ({ x: pt.x, y: pt.y - b });
+  const up = (pt) => ({ x: pt.x, y: pt.y - b - hPx });
+  isoPoly(ctx, [up(c4), up(c3), dn(c3), dn(c4)], left);
+  isoPoly(ctx, [up(c2), up(c3), dn(c3), dn(c2)], right);
+  isoPoly(ctx, [up(c1), up(c2), up(c3), up(c4)], top);
+  return { c1: up(c1), c2: up(c2), c3: up(c3), c4: up(c4), b2: dn(c2), b3: dn(c3), b4: dn(c4) };
+}
+function isoBoxFaces(ctx, p, hPx, top, left, right) {
+  const fp = isoFp(p);
+  return isoBoxWH(ctx, p.x, p.y, fp.w, fp.d, hPx, top, left, right, 0);
+}
+function isoGlowAt(ctx, sx, sy, r, color, alpha) {
+  const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
+  g.addColorStop(0, color.replace("A", alpha));
+  g.addColorStop(1, color.replace("A", "0"));
+  ctx.fillStyle = g;
+  ctx.fillRect(sx - r, sy - r, r * 2, r * 2);
+}
+function isoPieceColors(p) {
+  const sofa = ISO_SOFA[currentTheme] || ISO_SOFA.default;
+  switch (p.k) {
+    case "sofa": return { top: isoShade(sofa, 1.18), left: sofa, right: isoShade(sofa, .72) };
+    case "bed": return { top: sofa, left: isoShade(sofa, .8), right: isoShade(sofa, .62), frame: "#7a5236" };
+    case "chair": return { top: "#a87b9c", left: "#9c6a8a", right: "#7d5470" };
+    case "table": return { top: "#d7ad78", left: "#b98a5e", right: "#966f47" };
+    case "shelf": case "dresser": case "nightstand": return { top: "#96684a", left: "#7a5236", right: "#5f3d27" };
+    case "desk": return { top: "#4a3f5e", left: "#3a3049", right: "#2c2438" };
+    case "fridge": { const f = ISO_FRIDGE[currentTheme] || ISO_FRIDGE.default; return { top: isoShade(f, 1.05), left: f, right: isoShade(f, .78), line: "#8fa2b5" }; }
+    case "stove": return { top: "#3c3a44", left: "#565664", right: "#43434f" };
+    case "fireplace": return { top: "#b06a55", left: "#9c5a4a", right: "#7d4234" };
+    case "woodstove": return { top: "#54545f", left: "#43434e", right: "#32323c" };
+    case "plant": return { top: "#d98a70", left: "#c97761", right: "#a85a47" };
+    case "lamp": return { top: "#f2cc79", left: "#e0b45f", right: "#c49a45" };
+    case "art": return { top: "#e8c898", left: "#d1a878", right: "#b28a58" };
+    default: return { top: "#b9a28e", left: "#a08b74", right: "#7d6c58" };
+  }
+}
+function isoPaintPiece(ctx, p, t) {
+  const kind = ISO_KINDS[p.k];
+  const tw = isoTileW(), hPx = kind.h * tw * .58;
+  const fp = isoFp(p);
+  const ctr = isoToScreen(p.x + fp.w / 2, p.y + fp.d / 2);
+  const C = isoPieceColors(p);
+  if (p.k === "rug") {
+    const col = ISO_RUG[currentTheme] || ISO_RUG.default;
+    isoDiamond(ctx, p.x + .12, p.y + .12, fp.w - .24, fp.d - .24, isoShade(col, 1.12));
+    isoDiamond(ctx, p.x + .3, p.y + .3, fp.w - .6, fp.d - .6, col);
+    return;
+  }
+  if (p.k === "beanbag") {
+    ctx.fillStyle = "#7757c9";
+    ctx.beginPath(); ctx.ellipse(ctr.x, ctr.y - 2, tw * .42, tw * .2, 0, 0, 6.29); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.18)";
+    ctx.beginPath(); ctx.ellipse(ctr.x - tw * .1, ctr.y - tw * .12, tw * .18, tw * .08, -.4, 0, 6.29); ctx.fill();
+    return;
+  }
+  if (p.k === "lamp") {
+    isoDiamond(ctx, p.x + .3, p.y + .3, .4, .4, "#806650");
+    const topS = isoToScreen(p.x + .5, p.y + .5);
+    ctx.strokeStyle = "#9a7c62"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(topS.x, topS.y); ctx.lineTo(topS.x, topS.y - hPx); ctx.stroke();
+    isoPoly(ctx, [{ x: topS.x - tw * .26, y: topS.y - hPx }, { x: topS.x + tw * .26, y: topS.y - hPx }, { x: topS.x + tw * .17, y: topS.y - hPx - tw * .3 }, { x: topS.x - tw * .17, y: topS.y - hPx - tw * .3 }], "#f2cc79");
+    return;
+  }
+  if (p.k === "plant" || p.k === "tree") {
+    isoBoxFaces(ctx, { ...p, k: "plant" }, tw * .22, C.top, C.left, C.right);
+    const topS = isoToScreen(p.x + .5, p.y + .5);
+    const greens = ["#4f9b70", "#3f8a5c", "#63b57f"];
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * 6.28 + .5, rr = tw * (p.k === "tree" ? .3 : .2);
+      ctx.fillStyle = greens[i % 3];
+      ctx.beginPath();
+      ctx.arc(topS.x + Math.cos(a) * rr * .6, topS.y - hPx * .55 + Math.sin(a) * rr * .3 - (i === 0 ? tw * .12 : 0), tw * (p.k === "tree" ? .3 : .19), 0, 6.29);
+      ctx.fill();
+    }
+    if (p.k === "tree") { ctx.fillStyle = "#ffd94e"; ctx.beginPath(); ctx.arc(topS.x, topS.y - hPx * .62 - tw * .34, 3.4, 0, 6.29); ctx.fill(); }
+    return;
+  }
+  if (p.k === "table") {
+    /* pedestal + slab, no solid cube */
+    isoBoxWH(ctx, p.x + .3, p.y + .18, fp.w - .6, fp.d - .36, hPx * .74, C.right, C.right, C.right, 0);
+    isoBoxWH(ctx, p.x, p.y, fp.w, fp.d, hPx * .3, C.top, C.left, C.right, hPx * .74);
+    return;
+  }
+  if (p.k === "telescope") {
+    const bs = isoToScreen(p.x + .5, p.y + .5);
+    ctx.strokeStyle = "#5a4632"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(bs.x, bs.y); ctx.lineTo(bs.x - tw * .2, bs.y - hPx * .5); ctx.moveTo(bs.x, bs.y); ctx.lineTo(bs.x + tw * .2, bs.y - hPx * .5); ctx.moveTo(bs.x, bs.y); ctx.lineTo(bs.x, bs.y - hPx * .45); ctx.stroke();
+    ctx.save(); ctx.translate(bs.x, bs.y - hPx * .62); ctx.rotate(-.5);
+    ctx.fillStyle = "#3c366e"; ctx.fillRect(-tw * .34, -5, tw * .68, 10);
+    ctx.fillStyle = "#d6a94e"; ctx.fillRect(tw * .22, -5, 5, 10); ctx.restore();
+    return;
+  }
+  const F = isoBoxFaces(ctx, p, hPx, C.top, C.left, C.right);
+  ctx.lineWidth = 1;
+  if (p.k === "sofa" || p.k === "chair") {
+    /* thin backrest along the back (north) edge, not a second full cube */
+    isoBoxWH(ctx, p.x + .04, p.y, fp.w - .08, .34, hPx * .55, C.top, C.left, C.right, hPx * .55);
+    ctx.fillStyle = "rgba(255,255,255,.16)";
+    ctx.fillRect(F.c1.x + (F.c2.x - F.c1.x) * .18, F.c1.y - 2, (F.c2.x - F.c1.x) * .2, 5);
+  } else if (p.k === "bed") {
+    isoPoly(ctx, [F.c1, F.c2, F.c3, F.c4], C.top);
+    const pw = isoToScreen(p.x + .18, p.y + .3), pw2 = isoToScreen(p.x + fp.w - .5, p.y + .3);
+    ctx.fillStyle = "#fff7ee";
+    isoPoly(ctx, [pw, pw2, { x: pw2.x, y: pw2.y + tw * .3 }, { x: pw.x, y: pw.y + tw * .3 }], "#fff7ee");
+  } else if (p.k === "shelf") {
+    const bookCols = ["#c95d63", "#5f8a68", "#e0a83e", "#5b7fb8", "#9b86be"];
+    for (let row = 0; row < 3; row++) {
+      const yy = F.c4.y + (F.c3.y - F.c4.y) * .5 + row * hPx * .26 + 3;
+      for (let i = 0; i < 5; i++) {
+        ctx.fillStyle = bookCols[(i + row * 2) % 5];
+        ctx.fillRect(F.c4.x + 5 + i * (tw * .17), yy - hPx * .18, tw * .11, hPx * .18);
+      }
+      ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.fillRect(F.c4.x + 3, yy + 1, (F.c3.x - F.c4.x) - 6, 2);
+    }
+  } else if (p.k === "desk") {
+    const m1 = isoToScreen(p.x + .45, p.y + .12), m2 = isoToScreen(p.x + fp.w - .45, p.y + .12);
+    ctx.fillStyle = "#14142a";
+    isoPoly(ctx, [{ x: m1.x, y: m1.y - hPx - tw * .34 }, { x: m2.x, y: m2.y - hPx - tw * .34 }, { x: m2.x, y: m2.y - hPx }, { x: m1.x, y: m1.y - hPx }], "#14142a");
+    ctx.fillStyle = "#5b5bd6";
+    isoPoly(ctx, [{ x: m1.x + 3, y: m1.y - hPx - tw * .3 }, { x: m2.x - 3, y: m2.y - hPx - tw * .3 }, { x: m2.x - 3, y: m2.y - hPx - 3 }, { x: m1.x + 3, y: m1.y - hPx - 3 }], "#5b5bd6");
+  } else if (p.k === "fridge") {
+    ctx.strokeStyle = C.line; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(F.c4.x + 2, F.c4.y - hPx * .55); ctx.lineTo(F.c3.x - 2, F.c3.y - hPx * .55); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(F.c3.x - tw * .14, F.c3.y - hPx * .5); ctx.lineTo(F.c3.x - tw * .14, F.c3.y - hPx * .18); ctx.stroke();
+  } else if (p.k === "stove") {
+    ctx.fillStyle = "#23222b";
+    [[.3, .3], [.7, .3], [.3, .7], [.7, .7]].forEach(([fx, fy]) => {
+      const s = isoToScreen(p.x + fp.w * fx, p.y + fp.d * fy);
+      ctx.beginPath(); ctx.ellipse(s.x, s.y - hPx, tw * .13, tw * .065, 0, 0, 6.29); ctx.fill();
+    });
+    ctx.strokeStyle = "rgba(0,0,0,.4)";
+    ctx.beginPath(); ctx.moveTo(F.c4.x + 3, F.c4.y - hPx * .3); ctx.lineTo(F.c3.x - 3, F.c3.y - hPx * .3); ctx.stroke();
+  } else if (p.k === "fireplace" || p.k === "woodstove") {
+    const fx0 = F.c4.x + (F.c3.x - F.c4.x) * .28, fx1 = F.c4.x + (F.c3.x - F.c4.x) * .72;
+    const fyTop = F.c4.y - hPx * .62, fyBot = F.c4.y + (F.c3.y - F.c4.y) * .5;
+    ctx.fillStyle = "#241611";
+    ctx.fillRect(fx0, fyTop, fx1 - fx0, fyBot - fyTop);
+    const fl = .8 + Math.sin(t * 9 + p.x) * .14 + Math.sin(t * 23) * .06;
+    ctx.fillStyle = "#ff9a3d";
+    ctx.beginPath(); ctx.ellipse((fx0 + fx1) / 2, fyBot - 3, (fx1 - fx0) * .22, 9 * fl, 0, 0, 6.29); ctx.fill();
+    ctx.fillStyle = "#ffe27a";
+    ctx.beginPath(); ctx.ellipse((fx0 + fx1) / 2, fyBot - 2, (fx1 - fx0) * .11, 5.5 * fl, 0, 0, 6.29); ctx.fill();
+    if (p.k === "woodstove") { ctx.fillStyle = "#2c2c34"; ctx.fillRect(ctr.x - 3, F.c1.y - tw * .5, 6, tw * .5); }
+  } else if (p.k === "umbrella") {
+    const bs = isoToScreen(p.x + .5, p.y + .5);
+    ctx.strokeStyle = "#a4713f"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(bs.x, bs.y); ctx.lineTo(bs.x, bs.y - hPx); ctx.stroke();
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = i % 2 ? "#fff" : "#f28ba8";
+      const a0 = 3.14 + (i / 6) * 3.14, a1 = 3.14 + ((i + 1) / 6) * 3.14;
+      ctx.beginPath(); ctx.moveTo(bs.x, bs.y - hPx);
+      ctx.ellipse(bs.x, bs.y - hPx, tw * .62, tw * .3, 0, a0, a1); ctx.fill();
+    }
+  } else if (p.k === "art") {
+    ctx.fillStyle = "#79aac1";
+    isoPoly(ctx, [{ x: F.c4.x + 4, y: F.c4.y - hPx * .82 }, { x: F.c3.x - 4, y: F.c3.y - hPx * .82 }, { x: F.c3.x - 4, y: F.c3.y - hPx * .12 }, { x: F.c4.x + 4, y: F.c4.y - hPx * .12 }], "#79aac1");
+    ctx.fillStyle = "#ffe39a";
+    ctx.beginPath(); ctx.arc(F.c4.x + (F.c3.x - F.c4.x) * .7, F.c4.y - hPx * .62, 4.5, 0, 6.29); ctx.fill();
+  } else if (p.k === "dresser" || p.k === "nightstand") {
+    ctx.strokeStyle = "rgba(0,0,0,.28)";
+    ctx.beginPath(); ctx.moveTo(F.c4.x + 3, F.c4.y - hPx * .48); ctx.lineTo(F.c3.x - 3, F.c3.y - hPx * .48); ctx.stroke();
+  }
+  if (isoSel === p) {
+    ctx.save(); ctx.strokeStyle = "rgba(119,87,201,.9)"; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    [F.c1, F.c2, F.c3, F.c4].forEach((pt, i) => i ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y));
+    ctx.closePath(); ctx.stroke(); ctx.restore();
+  }
+  if (editMode && kind.act && isoHover) {
+    const fp2 = isoFp(p);
+    if (Math.floor(isoHover.x) >= p.x && Math.floor(isoHover.x) < p.x + fp2.w && Math.floor(isoHover.y) >= p.y && Math.floor(isoHover.y) < p.y + fp2.d) {
+      ctx.save(); ctx.strokeStyle = `rgba(255,214,90,${.55 + .3 * Math.sin(t * 4)})`; ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      [F.c1, F.c2, F.c3, F.c4].forEach((pt, i) => i ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y));
+      ctx.closePath(); ctx.stroke(); ctx.restore();
+    }
+  }
+}
+function isoDrawChar(ctx, c, sheet, t, isAsh) {
+  const s = isoToScreen(c.x, c.y);
+  const tw = isoTileW();
+  ctx.fillStyle = "rgba(43,30,20,.25)";
+  ctx.beginPath(); ctx.ellipse(s.x + tw * .07, s.y + 2, tw * .3, tw * .11, 0, 0, 6.29); ctx.fill();
+  const bob = c.moving ? 0 : Math.sin(t * 2 + c.x) * 1.2;
+  if (isAsh) {
+    if (roomAshImg && roomAshImg.complete && roomAshImg.naturalWidth) {
+      const sz = tw * .92;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(roomAshImg, c.col * 32, c.row * 32, 32, 32, s.x - sz / 2, s.y - sz + 4 + bob, sz, sz);
+    }
+  } else if (sheet) {
+    const sz = tw * 1.5;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(sheet, c.col * 64, c.row * 64, 64, 64, s.x - sz / 2, s.y - sz + 6 + bob, sz, sz);
+  } else {
+    ctx.fillStyle = "#edb08e";
+    ctx.beginPath(); ctx.arc(s.x, s.y - tw * .6, tw * .22, 0, 6.29); ctx.fill();
+  }
+  ctx.font = "800 9.5px Nunito, sans-serif";
+  const wpx = ctx.measureText(c.name).width + 10;
+  ctx.fillStyle = "rgba(255,255,255,.92)";
+  ctx.beginPath(); ctx.roundRect(s.x - wpx / 2, s.y - tw * 1.52 - 12 + bob, wpx, 13, 6); ctx.fill();
+  ctx.fillStyle = "#4a4266"; ctx.textAlign = "center";
+  ctx.fillText(c.name, s.x, s.y - tw * 1.52 - 2 + bob);
+}
+function isoDraw(t) {
+  const ctx = isoCtx;
+  if (!ctx || !isoW) return;
+  const pal = isoPal(), g = isoGeom(), tw = isoTileW();
+  const bg = ctx.createLinearGradient(0, 0, 0, isoH);
+  bg.addColorStop(0, pal.bg0); bg.addColorStop(1, pal.bg1);
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, isoW, isoH);
+  /* walls: left (window side, lighter) and right (darker) */
+  const N = { x: g.cx, y: g.ty }, Wc = { x: g.cx - g.hw, y: g.ty + g.hh }, Ec = { x: g.cx + g.hw, y: g.ty + g.hh }, S = { x: g.cx, y: g.ty + 2 * g.hh };
+  const up = (pt) => ({ x: pt.x, y: pt.y - g.wh });
+  isoPoly(ctx, [up(Wc), up(N), N, Wc], pal.wallL);
+  isoPoly(ctx, [up(N), up(Ec), Ec, N], pal.wallR);
+  /* window on the left wall */
+  const lerp = (a, b, f) => ({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f });
+  const wTL = lerp(lerp(up(Wc), up(N), .16), lerp(Wc, N, .16), .18);
+  const wTR = lerp(lerp(up(Wc), up(N), .52), lerp(Wc, N, .52), .18);
+  const wBR = lerp(lerp(up(Wc), up(N), .52), lerp(Wc, N, .52), .78);
+  const wBL = lerp(lerp(up(Wc), up(N), .16), lerp(Wc, N, .16), .78);
+  const sky = ctx.createLinearGradient(0, wTL.y, 0, wBR.y);
+  sky.addColorStop(0, pal.dark ? "#2c3a6e" : "#8fd0f0"); sky.addColorStop(1, pal.dark ? "#4a5a9e" : "#d8f4ff");
+  isoPoly(ctx, [wTL, wTR, wBR, wBL], null);
+  ctx.fillStyle = sky; ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = 3; ctx.stroke();
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(lerp(wTL, wTR, .5).x, lerp(wTL, wTR, .5).y); ctx.lineTo(lerp(wBL, wBR, .5).x, lerp(wBL, wBR, .5).y);
+  ctx.moveTo(lerp(wTL, wBL, .5).x, lerp(wTL, wBL, .5).y); ctx.lineTo(lerp(wTR, wBR, .5).x, lerp(wTR, wBR, .5).y);
+  ctx.stroke();
+  /* floor tiles */
+  for (let ty = 0; ty < GRID_H; ty++) for (let tx = 0; tx < GRID_W; tx++)
+    isoDiamond(ctx, tx, ty, 1, 1, (tx + ty) % 2 ? pal.floorA : pal.floorB);
+  ctx.strokeStyle = "rgba(90,60,40,.14)"; ctx.lineWidth = 1;
+  for (let tx = 0; tx <= GRID_W; tx++) { const a = isoToScreen(tx, 0), b = isoToScreen(tx, GRID_H); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+  for (let ty = 0; ty <= GRID_H; ty++) { const a = isoToScreen(0, ty), b = isoToScreen(GRID_W, ty); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+  /* wall-floor seam AO + floor light falloff from the window side */
+  const seam = ctx.createLinearGradient(0, g.ty, 0, g.ty + tw * 1.1);
+  seam.addColorStop(0, "rgba(30,18,10,.28)"); seam.addColorStop(1, "rgba(30,18,10,0)");
+  isoPoly(ctx, [N, Ec, S, Wc], null);
+  ctx.save(); ctx.clip();
+  ctx.fillStyle = seam; ctx.fillRect(0, g.ty - 2, isoW, tw * 1.2);
+  const fall = ctx.createLinearGradient(0, 0, isoW, 0);
+  fall.addColorStop(0, `rgba(255,244,200,${pal.bright ? .17 : .11})`); fall.addColorStop(.55, "rgba(255,244,200,0)");
+  ctx.fillStyle = fall; ctx.fillRect(0, 0, isoW, isoH);
+  ctx.restore();
+  /* window light shaft + pool */
+  const poolPts = [isoToScreen(.4, .4), isoToScreen(3.6, .3), isoToScreen(4.4, 2.4), isoToScreen(1.4, 3.2)];
+  ctx.save();
+  ctx.globalAlpha = pal.dark ? .5 : .8;
+  isoPoly(ctx, [wBL, wBR, poolPts[2], poolPts[3]], "rgba(255,240,190,.10)");
+  isoPoly(ctx, poolPts, "rgba(255,242,200,.16)");
+  ctx.restore();
+  /* glow pools: lamps + fires */
+  isoPieces.forEach((p) => {
+    const kind = ISO_KINDS[p.k], fp = isoFp(p);
+    const ctr = isoToScreen(p.x + fp.w / 2, p.y + fp.d / 2);
+    if (kind.glow === "lamp") isoGlowAt(ctx, ctr.x, ctr.y - kind.h * tw * .58, tw * 1.7, "rgba(255,205,110,A)", pal.dark ? .3 : .2);
+    if (kind.fire) isoGlowAt(ctx, ctr.x, ctr.y - tw * .3, tw * 1.5, "rgba(255,150,60,A)", (.16 + Math.sin(t * 9 + p.x * 3) * .035) * (pal.dark ? 1.5 : 1));
+  });
+  /* sorted render list: shadows pass, then items back-to-front */
+  const items = [];
+  isoPieces.forEach((p) => { const fp = isoFp(p); items.push({ key: (p.x + fp.w - .5) + (p.y + fp.d - .5), p }); });
+  Object.values(isoChars).forEach((c) => items.push({ key: c.x + c.y, c }));
+  items.sort((a, b) => a.key - b.key || (a.c ? 1 : 0) - (b.c ? 1 : 0));
+  items.forEach((it) => {
+    if (it.p) {
+      if (ISO_KINDS[it.p.k].flat) return;
+      const fp = isoFp(it.p), ctr = isoToScreen(it.p.x + fp.w / 2, it.p.y + fp.d / 2);
+      ctx.fillStyle = "rgba(40,24,14,.20)";
+      ctx.beginPath(); ctx.ellipse(ctr.x + tw * .13, ctr.y + tw * .1, tw * fp.w * .52, tw * fp.d * .3, 0, 0, 6.29); ctx.fill();
+      ctx.fillStyle = "rgba(40,24,14,.13)";
+      isoDiamond(ctx, it.p.x, it.p.y, fp.w, fp.d, "rgba(40,24,14,.13)");
+    } else {
+      const s = isoToScreen(it.c.x, it.c.y);
+      ctx.fillStyle = "rgba(40,24,14,.10)";
+      ctx.beginPath(); ctx.ellipse(s.x + tw * .07, s.y + 2, tw * .34, tw * .13, 0, 0, 6.29); ctx.fill();
+    }
+  });
+  items.forEach((it) => {
+    if (it.p) isoPaintPiece(ctx, it.p, t);
+    else if (it.c === isoChars.jake) isoDrawChar(ctx, it.c, typeof jakeSprite !== "undefined" ? jakeSprite.sheet : null, t, false);
+    else if (it.c === isoChars.mia) isoDrawChar(ctx, it.c, roomNpcSheets.mia, t, false);
+    else if (it.c === isoChars.leo) isoDrawChar(ctx, it.c, roomNpcSheets.leo, t, false);
+    else isoDrawChar(ctx, it.c, null, t, true);
+  });
+  /* dust motes in the window light */
+  ctx.fillStyle = "#fff8e0";
+  isoMotes.forEach((m) => {
+    const mx = m.x + Math.sin(t * .3 * m.sp + m.ph) * .3, my = m.y + Math.cos(t * .22 * m.sp + m.ph * 2) * .22;
+    const s = isoToScreen(mx, my);
+    ctx.globalAlpha = .14 + .12 * Math.sin(t * m.sp + m.ph);
+    ctx.beginPath(); ctx.arc(s.x, s.y - tw * .3, 1.4, 0, 6.29); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+  /* edit-mode ghost preview */
+  if (editMode && isoHover) {
+    const kindName = pendingInv ? ISO_DECOR_KIND[pendingInv] : (isoDrag ? isoDrag.piece.k : null);
+    if (kindName) {
+      const probe = { k: kindName, r: isoDrag ? isoDrag.piece.r : 0, x: 0, y: 0 };
+      const fp = isoFp(probe);
+      probe.x = Math.max(0, Math.min(GRID_W - fp.w, Math.round(isoHover.x - fp.w / 2)));
+      probe.y = Math.max(0, Math.min(GRID_H - fp.d, Math.round(isoHover.y - fp.d / 2)));
+      const ok = isoFitsIn(isoPieces, probe, isoDrag ? isoDrag.piece : null);
+      isoDiamond(ctx, probe.x, probe.y, fp.w, fp.d, ok ? "rgba(90,220,130,.4)" : "rgba(240,80,80,.4)");
+    }
+  }
+  /* placement sparkles */
+  isoSparks = isoSparks.filter((s) => t - s.t0 < .55);
+  isoSparks.forEach((s) => {
+    const age = (t - s.t0) / .55, sx = s.x + s.vx * age * 30, sy = s.y + s.vy * age * 30 - age * 14;
+    ctx.save(); ctx.globalAlpha = 1 - age; ctx.fillStyle = "#ffd76a";
+    ctx.translate(sx, sy); ctx.rotate(age * 2 + s.ph);
+    ctx.fillRect(-2.6, -.8, 5.2, 1.6); ctx.fillRect(-.8, -2.6, 1.6, 5.2);
+    ctx.restore();
+  });
+  if (pal.dark) {
+    const vg = ctx.createRadialGradient(isoW / 2, isoH / 2, isoH * .36, isoW / 2, isoH / 2, isoH * .85);
+    vg.addColorStop(0, "rgba(0,0,16,0)"); vg.addColorStop(1, "rgba(0,0,16,.34)");
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, isoW, isoH);
+  }
+}
+function isoSparkleAt(tx, ty) {
+  const s = isoToScreen(tx, ty), t = performance.now() / 1000;
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * 6.28 + Math.random() * .5;
+    isoSparks.push({ x: s.x, y: s.y - 8, vx: Math.cos(a) * (0.4 + Math.random() * .5), vy: Math.sin(a) * .4 - .3, t0: t, ph: Math.random() * 3 });
+  }
+}
+
+/* ---------- update + loop ---------- */
+function isoFace(c, vx, vy, ash) {
+  const svx = vx - vy, svy = (vx + vy) * .5;
+  if (ash) c.row = Math.abs(svx) > Math.abs(svy) ? (svx < 0 ? 3 : 0) : (svy < 0 ? 1 : 2);
+  else c.row = Math.abs(svx) > Math.abs(svy) ? (svx < 0 ? 1 : 3) : (svy < 0 ? 0 : 2);
+}
+function isoUpdate(dt, t) {
+  const j = isoChars.jake;
+  j.moving = false;
+  if (j.path.length) {
+    const tgt = j.path[0], cx = tgt.x + .5, cy = tgt.y + .5;
+    const dx = cx - j.x, dy = cy - j.y, dist = Math.hypot(dx, dy);
+    const step = 4.2 * dt;
+    if (dist < step) { j.x = cx; j.y = cy; j.path.shift(); }
+    else { j.x += dx / dist * step; j.y += dy / dist * step; }
+    if (dist > .01) { isoFace(j, dx, dy, false); j.moving = true; j.col = 1 + Math.floor(t * 9) % 8; }
+  }
+  if (!j.moving) j.col = 0;
+  const a = isoChars.ash;
+  const ax = j.x - .7, ay = j.y + .35, adx = ax - a.x, ady = ay - a.y, ad = Math.hypot(adx, ady);
+  a.moving = false;
+  if (ad > .55) {
+    const step = 3.9 * dt;
+    a.x += adx / ad * Math.min(step, ad); a.y += ady / ad * Math.min(step, ad);
+    isoFace(a, adx, ady, true); a.moving = true; a.col = Math.floor(t * 8) % 3;
+  } else a.col = 0;
+}
+function isoLoop(ts) {
+  if (!room.classList.contains("iso-on")) { isoRaf = 0; return; }
+  isoRaf = requestAnimationFrame(isoLoop);
+  const dt = Math.min(50, ts - (isoLastT || ts)); isoLastT = ts;
+  if (dt > 0) isoFps = isoFps * .95 + (1000 / Math.max(dt, 1)) * .05;
+  isoUpdate(dt / 1000, ts / 1000);
+  isoDraw(ts / 1000);
+}
+function isoResize() {
+  if (!isoCv || !isoCv.clientWidth) return;
+  const dpr = Math.min(1.5, window.devicePixelRatio || 1);
+  isoW = isoCv.clientWidth; isoH = isoCv.clientHeight;
+  isoCv.width = Math.round(isoW * dpr); isoCv.height = Math.round(isoH * dpr);
+  isoCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function isoEnter() {
+  isoResize();
+  isoRebuild();
+  ["jake", "mia", "leo", "ash"].forEach((k) => {
+    const c = isoChars[k];
+    if (isoBlocked(Math.floor(c.x), Math.floor(c.y))) { c.x = 5.5; c.y = 6; c.path = []; }
+  });
+  if (!isoRaf) { isoLastT = 0; isoRaf = requestAnimationFrame(isoLoop); }
+}
+function isoLeave() { if (isoRaf) cancelAnimationFrame(isoRaf); isoRaf = 0; }
+function isoEditReset() { isoSel = null; isoDrag = null; }
+window.addEventListener("resize", () => { if (room.classList.contains("iso-on")) isoResize(); });
+
+/* ---------- pointer interaction ---------- */
+function isoPieceAt(tx, ty) {
+  let best = null, bestKey = -1;
+  isoPieces.forEach((p) => {
+    const fp = isoFp(p);
+    if (tx >= p.x && tx < p.x + fp.w && ty >= p.y && ty < p.y + fp.d) {
+      const key = (p.x + fp.w - .5) + (p.y + fp.d - .5);
+      if (key > bestKey) { bestKey = key; best = p; }
+    }
+  });
+  return best;
+}
+if (isoCv) {
+  isoCv.addEventListener("pointermove", (e) => {
+    isoHover = isoScreenToTile(e.offsetX, e.offsetY);
+    if (isoDrag && isoHover) {
+      const fp = isoFp(isoDrag.piece);
+      const nx = Math.max(0, Math.min(GRID_W - fp.w, Math.round(isoHover.x - fp.w / 2)));
+      const ny = Math.max(0, Math.min(GRID_H - fp.d, Math.round(isoHover.y - fp.d / 2)));
+      if (nx !== isoDrag.piece.x || ny !== isoDrag.piece.y) isoDragMoved = true;
+      isoDrag.nx = nx; isoDrag.ny = ny;
+    }
+  });
+  isoCv.addEventListener("pointerdown", (e) => {
+    isoHover = isoScreenToTile(e.offsetX, e.offsetY);
+    isoDragMoved = false;
+    if (editMode && !pendingInv && isoHover) {
+      const p = isoPieceAt(Math.floor(isoHover.x), Math.floor(isoHover.y));
+      if (p && p.stored) { isoDrag = { piece: p, nx: p.x, ny: p.y }; isoSel = p; }
+    }
+  });
+  isoCv.addEventListener("pointerup", (e) => {
+    if (!isoDrag) { isoDragMoved = false; return; }
+    const p = isoDrag.piece, drag = isoDrag;
+    isoDrag = null;
+    if (!isoDragMoved) return; /* a plain click — the click handler selects */
+    isoDragMoved = false;
+    const drawer = $("#decorDrawer");
+    if (drawer && !drawer.hidden) {
+      const dr = drawer.getBoundingClientRect();
+      if (e.clientX >= dr.left && e.clientX <= dr.right && e.clientY >= dr.top && e.clientY <= dr.bottom) {
+        const list = isoSave[currentRoomName];
+        const ix = list.indexOf(p.src);
+        if (ix >= 0) list.splice(ix, 1);
+        inv.push(p.item);
+        isoSel = null;
+        isoRebuild(); persist(); renderDecorChips();
+        showToast(`${p.item} stored back in your inventory 📦`);
+        return;
+      }
+    }
+    const cand = { k: p.k, x: drag.nx, y: drag.ny, r: p.r };
+    if (isoFitsIn(isoPieces, cand, p)) {
+      p.src.x = drag.nx; p.src.y = drag.ny;
+      isoSparkleAt(drag.nx + .5, drag.ny + .5);
+      isoRebuild(); persist();
+    } else showToast("No room there");
+  });
+  isoCv.addEventListener("click", (e) => {
+    if (isoDragMoved) { isoDragMoved = false; return; }
+    const tile = isoScreenToTile(e.offsetX, e.offsetY);
+    const tx = Math.floor(tile.x), ty = Math.floor(tile.y);
+    if (editMode) {
+      if (pendingInv) {
+        const kind = ISO_DECOR_KIND[pendingInv];
+        if (!kind) { showToast("That one stays a yard piece for now"); return; }
+        const probe = { k: kind, r: 0, x: 0, y: 0 };
+        const fp = isoFp(probe);
+        probe.x = Math.max(0, Math.min(GRID_W - fp.w, Math.round(tile.x - fp.w / 2)));
+        probe.y = Math.max(0, Math.min(GRID_H - fp.d, Math.round(tile.y - fp.d / 2)));
+        if (!isoFitsIn(isoPieces, probe)) { showToast("No room there — try another tile"); return; }
+        const ix = inv.indexOf(pendingInv);
+        if (ix < 0) return;
+        inv.splice(ix, 1);
+        if (!isoSave) isoSave = { living: [], bedroom: [], kitchen: [] };
+        if (!isoSave[currentRoomName]) isoSave[currentRoomName] = [];
+        isoSave[currentRoomName].push({ k: kind, x: probe.x, y: probe.y, r: 0, item: pendingInv });
+        pendingInv = null;
+        isoRebuild(); persist(); renderDecorChips();
+        isoSparkleAt(probe.x + fp.w / 2, probe.y + fp.d / 2);
+        showToast("Placed! Drag it to move it, Rotate to turn it");
+        return;
+      }
+      const p = isoPieceAt(tx, ty);
+      isoSel = p && p.stored ? p : null;
+      return;
+    }
+    const hit = isoPieceAt(tx, ty);
+    if (hit && ISO_KINDS[hit.k].act === "fridge") { fridgeSnack(); return; }
+    if (hit && ISO_KINDS[hit.k].act === "stove") { stoveCook(); return; }
+    const clickS = { x: e.offsetX, y: e.offsetY };
+    const near = (c) => { const s = isoToScreen(c.x, c.y); return Math.hypot(s.x - clickS.x, s.y - 10 - clickS.y) < 34; }; /* tight radius: a tile is only ~77px wide, so 48px clicks kept landing on neighbours */
+    if (near(isoChars.mia)) { $("#npc").click(); return; }
+    if (near(isoChars.leo)) { $("#npcLeo").click(); return; }
+    if (near(isoChars.ash)) { $("#pet").click(); return; }
+    if (tx >= 0 && ty >= 0 && tx < GRID_W && ty < GRID_H) isoSetJakeTarget(tx, ty);
+  });
+}
+function isoRotateSelected() {
+  if (!isoSel) { showToast("Click a placed piece first"); return; }
+  const p = isoSel;
+  const cand = { k: p.k, x: p.x, y: p.y, r: (p.r + 1) % 4 };
+  if (!isoFitsIn(isoPieces, cand, p)) { showToast("No room to rotate it there"); return; }
+  p.src.r = cand.r;
+  isoRebuild(); persist();
+  isoSparkleAt(p.x + .5, p.y + .5);
+}
+/* test/debug probe */
+window.__bzRooms = {
+  fps: () => Math.round(isoFps),
+  pieces: () => isoPieces.length,
+  stored: () => JSON.parse(JSON.stringify(isoSave || {})),
+  jake: () => ({ x: +isoChars.jake.x.toFixed(2), y: +isoChars.jake.y.toFixed(2) }),
+  screenOf: (tx, ty) => isoToScreen(tx, ty),
+  tileAt: (px, py) => isoScreenToTile(px, py)
+};
+
+isoMigrate();
+isoBooted = true;
+isoRebuild();
+if (ISO_ROOMS.includes(currentRoomName)) { room.classList.add("iso-on"); isoEnter(); }
 
 renderDecor();
 renderDecorChips();
@@ -621,15 +1356,19 @@ function jakeWalkTo(targetX) {
 }
 
 /* Mia + Leo: their exact town resident looks. Ash: the town dog sheet,
-   right-facing standing frame (rooms Ash is a side profile). */
+   right-facing standing frame (rooms Ash is a side profile).
+   v2.4: the loaded sheets are also stashed for the iso canvas. */
+const roomNpcSheets = { mia: null, leo: null };
+let roomAshImg = null;
 function initRoomSprites() {
   applyJakeOutfit();
   JAKE_GARMENT.forEach((_, i) => jakeSheetFor(i)); /* preload wardrobe */
   lpcLoadSheet(lpcLayerNames("f", 0, 1, "long", "torso_tshirt_f_c0", "legs_pants_f_p0"))
-    .then((sheet) => lpcMount($("#npc"), $("#spriteMia"), sheet, 2));
+    .then((sheet) => { roomNpcSheets.mia = sheet; lpcMount($("#npc"), $("#spriteMia"), sheet, 2); });
   lpcLoadSheet(lpcLayerNames("m", 2, 0, "plain", "torso_tshirt_m_c2", "legs_pants_m_p0"))
-    .then((sheet) => lpcMount($("#npcLeo"), $("#spriteLeo"), sheet, 2));
+    .then((sheet) => { roomNpcSheets.leo = sheet; lpcMount($("#npcLeo"), $("#spriteLeo"), sheet, 2); });
   const ashImg = new Image();
+  roomAshImg = ashImg;
   ashImg.onload = () => {
     const canvas = $("#spriteAsh"), host = $("#pet");
     if (!canvas || !host) return;
