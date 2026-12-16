@@ -34,6 +34,8 @@ v0.4: a third room — the Yard (grass, fence-sky wall, apple tree, picnic table
 
 v0.5 (merge): Copilot's YoVille town game (`game.js`, 10 places — Downtown, Houses, My Home, Garage, Market, Bank, Park, Beach, Café, Club — walking, cars, shops, quests, saving) and the YoWorld room game now ship as ONE app. The town is the front door (`index.html`); the dock's **My Rooms** button opens the room game (`home.html` — 5 themes, Living/Bedroom/Yard, Mia, Leo, Ash), and its **🌆 Town** button brings you back. Both were verified running side by side in the Electron app with zero console errors. Merge fix: `game.js`, `home.html`, and `rooms.css` are now in the Electron build file list — without them the packaged app would have shipped broken.
 
+v0.6: **one shared wallet** — town and My Rooms now spend from the same coin purse (a shared `yoworld-wallet` save both games read on load and write on every save; earn in town, spend in your rooms, and back). Plus **Christmas in YoVille**: falling snow on every outdoor place (not the beach — even YoVille has limits), snow settling on the ground, and a big twinkling Christmas tree in Downtown.
+
 ## Run as an Electron app (desktop)
 
 ```sh

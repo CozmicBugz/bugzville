@@ -11,6 +11,11 @@ const backdrop = $("#backdrop");
 let save = {};
 try { save = JSON.parse(localStorage.getItem("yoworld-save") || "{}"); } catch {}
 let coins = Number.isFinite(save.coins) ? save.coins : 1240;
+/* shared wallet (v0.6): town and My Rooms use ONE coin purse */
+try {
+  const w = JSON.parse(localStorage.getItem("yoworld-wallet") || "null");
+  if (w && Number.isFinite(w.coins)) coins = w.coins;
+} catch {}
 let editMode = false;
 let questCount = Number.isFinite(save.quest) ? save.quest : 0;
 let visitedThemes = new Set(save.visited || []);
@@ -33,6 +38,7 @@ coinCount.textContent = formatCoins(coins);
 function persist() {
   try {
     localStorage.setItem("yoworld-save", JSON.stringify({ coins, quest: questCount, visited: [...visitedThemes], rewarded: questRewarded, outfit, xp, bonusDate }));
+    localStorage.setItem("yoworld-wallet", JSON.stringify({ coins }));
     localStorage.setItem("yoworld-theme", currentTheme);
   } catch {}
 }

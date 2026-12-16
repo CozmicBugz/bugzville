@@ -137,7 +137,11 @@ var S = blankSave();
 function load() {
   try {
     var raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return false;
+    if (!raw) {
+      var w0 = JSON.parse(localStorage.getItem("yoworld-wallet") || "null");
+      if (w0 && Number.isFinite(w0.coins)) S.coins = w0.coins;
+      return false;
+    }
     var d = JSON.parse(raw);
     if (!d || typeof d !== "object") return false;
     S = Object.assign(blankSave(), d);
@@ -146,6 +150,11 @@ function load() {
     S.daily = Object.assign({ quests: {}, bonus: false }, d.daily || {});
     S.placed = d.placed || {}; S.walls = d.walls || {}; S.floors = d.floors || {};
     S.cars = d.cars || []; S.owned = d.owned || []; S.flags = d.flags || {};
+    /* shared wallet (v0.6): town and My Rooms use ONE coin purse */
+    try {
+      var w = JSON.parse(localStorage.getItem("yoworld-wallet") || "null");
+      if (w && Number.isFinite(w.coins)) S.coins = w.coins;
+    } catch (e) {}
     if (!PLACES[S.place]) S.place = "downtown";
     PLACE_ORDER.forEach(function (p) { if (!Array.isArray(S.placed[p])) S.placed[p] = []; });
     return !!S.started;
@@ -155,7 +164,10 @@ var saveTimer = 0;
 function save() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(function () {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {}
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(S));
+      localStorage.setItem("yoworld-wallet", JSON.stringify({ coins: S.coins }));
+    } catch (e) {}
   }, 150);
 }
 
@@ -408,7 +420,33 @@ function drawOutdoor(theme, t) {
         for (var c = 0; c < 3; c++)
           if ((i + r + c) % 3) ctx.fillRect(bx + 6 + c * (bw / 4), hz - bh + 8 + r * 17, 4, 6);
     }
-  } else if (theme === "beach") {
+  }
+  if (theme === "city") {
+    /* Christmas in YoVille (v0.6): the Downtown tree, lit and twinkling */
+    var tx2 = W * .5, ty2 = hz + 6, tw = 54, th = 118;
+    ctx.fillStyle = "#6b4a3a"; ctx.fillRect(tx2 - 6, ty2 - 16, 12, 16);
+    for (var tier = 0; tier < 3; tier++) {
+      var twd = tw * (1 - tier * .24), tyy = ty2 - 16 - tier * (th / 3);
+      ctx.fillStyle = tier % 2 ? "#2e7d46" : "#359457";
+      ctx.beginPath();
+      ctx.moveTo(tx2 - twd, tyy); ctx.lineTo(tx2 + twd, tyy); ctx.lineTo(tx2, tyy - th / 2.4);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.75)";
+      ctx.beginPath();
+      ctx.moveTo(tx2 - twd * .55, tyy - th / 6.2); ctx.lineTo(tx2 + twd * .55, tyy - th / 6.2); ctx.lineTo(tx2, tyy - th / 2.4);
+      ctx.closePath(); ctx.fill();
+    }
+    var bulbCols = ["#ff5c5c", "#ffd35c", "#5cc8ff", "#ff8ad8", "#9dff70"];
+    for (var b3 = 0; b3 < 14; b3++) {
+      var bx2 = tx2 + Math.sin(b3 * 2.4) * tw * .55 * (1 - (b3 % 3) * .2);
+      var by2 = ty2 - 24 - b3 * 7.4;
+      ctx.globalAlpha = .55 + .45 * Math.sin(t * .004 + b3 * 1.7);
+      ellipse(bx2, by2, 3.4, 3.4, bulbCols[b3 % bulbCols.length]);
+    }
+    ctx.globalAlpha = 1;
+    ellipse(tx2, ty2 - th - 8, 6, 6, "#ffe066");
+  }
+  if (theme === "beach") {
     ctx.fillStyle = far; ctx.beginPath(); ctx.moveTo(0, hz);
     for (var x = 0; x <= W; x += 20) ctx.lineTo(x, hz - 18 - Math.sin(x * .01) * 14);
     ctx.lineTo(W, hz); ctx.closePath(); ctx.fill();
@@ -425,6 +463,9 @@ function drawOutdoor(theme, t) {
   var gg = ctx.createLinearGradient(0, hz, 0, H);
   gg.addColorStop(0, groundC); gg.addColorStop(1, shade(groundC, -.22));
   ctx.fillStyle = gg; ctx.fillRect(0, hz, W, H - hz);
+  if (theme !== "beach") { /* v0.6: snow settling on the ground */
+    ctx.fillStyle = "rgba(255,255,255,.20)"; ctx.fillRect(0, hz, W, H - hz);
+  }
   if (theme === "beach") {
     var sg = ctx.createLinearGradient(0, hz - 46, 0, hz + 4);
     sg.addColorStop(0, "#4fb6d6"); sg.addColorStop(1, "#8fe0ef");
@@ -676,6 +717,23 @@ function burst(x, y, color, n) {
 }
 
 /* --- main loop --- */
+/* Christmas in YoVille (v0.6): falling snow on outdoor places */
+var SNOW = [];
+function drawSnow(t) {
+  if (!SNOW.length) {
+    for (var i = 0; i < 90; i++) SNOW.push({ x: Math.random(), y: Math.random(), r: 1 + Math.random() * 2.2, s: .5 + Math.random(), o: Math.random() * 6.28 });
+  }
+  ctx.fillStyle = "#ffffff";
+  for (var j = 0; j < SNOW.length; j++) {
+    var f = SNOW[j];
+    f.y += f.s * .0009; if (f.y > 1) { f.y = -.02; f.x = Math.random(); }
+    var fx = f.x * W + Math.sin(t * .001 + f.o) * 14;
+    ctx.globalAlpha = .35 + f.r * .22;
+    ctx.beginPath(); ctx.arc(fx, f.y * H, f.r, 0, 6.29); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
 function draw(t) {
   var dt = Math.min(48, t - lastT); lastT = t;
   if (!W || !H) resize();
@@ -791,6 +849,7 @@ function draw(t) {
     ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
   }
 
+  if (place.kind === "outdoor" && place.theme !== "beach") drawSnow(t);
   updateParticles(dt);
   updateActors(dt);
   updateSpeech();
@@ -1725,6 +1784,9 @@ if (hadSave) {
   showCreator();
 }
 window.addEventListener("beforeunload", function () {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {}
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(S));
+    localStorage.setItem("yoworld-wallet", JSON.stringify({ coins: S.coins }));
+  } catch (e) {}
 });
 })();
