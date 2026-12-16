@@ -937,6 +937,19 @@ function isoDrawChar(ctx, c, sheet, t, isAsh) {
       const sz = tw * .92;
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(roomAshImg, c.col * 32, c.row * 32, 32, 32, s.x - sz / 2, s.y - sz + 4 + bob, sz, sz);
+      /* Ash's red collar (v2.8): the town collar anchors scaled to
+         the rooms display size — a simple band plus a gold tag.
+         (The v2.4 note said the anchors wouldn't scale; at ~71px
+         display they read fine as a 2px-style band.) */
+      const u = sz / 32, ox = s.x - sz / 2, oy = s.y - sz + 4 + bob;
+      const ANCH = { 0: [[20.5, 11], [23, 18.5]], 1: [[10, 15], [22, 15]], 2: [[12, 21.3], [20, 21.3]], 3: [[11.5, 11], [9, 18.5]] };
+      const an = ANCH[c.row] || ANCH[2];
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "rgba(120,10,20,.55)"; ctx.lineWidth = 3.4 * u;
+      ctx.beginPath(); ctx.moveTo(ox + an[0][0] * u, oy + an[0][1] * u); ctx.lineTo(ox + an[1][0] * u, oy + an[1][1] * u); ctx.stroke();
+      ctx.strokeStyle = "#e5484d"; ctx.lineWidth = 2.2 * u;
+      ctx.beginPath(); ctx.moveTo(ox + an[0][0] * u, oy + an[0][1] * u); ctx.lineTo(ox + an[1][0] * u, oy + an[1][1] * u); ctx.stroke();
+      if (c.row === 2) { ctx.fillStyle = "#ffc247"; ctx.beginPath(); ctx.arc(ox + 16 * u, oy + 24.2 * u, 1.7 * u, 0, 6.29); ctx.fill(); }
     }
   } else if (sheet) {
     const sz = tw * 1.5;
@@ -1439,6 +1452,12 @@ function initRoomSprites() {
     c2.imageSmoothingEnabled = false;
     c2.clearRect(0, 0, 32, 32);
     c2.drawImage(ashImg, 0, 0, 32, 32, 0, 0, 32, 32); /* row right, standing */
+    /* Ash's red collar on the Yard sprite too (v2.8, row-right anchors, u = 1) */
+    c2.lineCap = "round";
+    c2.strokeStyle = "rgba(120,10,20,.55)"; c2.lineWidth = 3.4;
+    c2.beginPath(); c2.moveTo(20.5, 11); c2.lineTo(23, 18.5); c2.stroke();
+    c2.strokeStyle = "#e5484d"; c2.lineWidth = 2.2;
+    c2.beginPath(); c2.moveTo(20.5, 11); c2.lineTo(23, 18.5); c2.stroke();
     host.classList.add("sprited");
   };
   ashImg.onerror = () => {}; /* CSS Ash stays */

@@ -90,6 +90,7 @@ var ITEMS = [
   { id: "floor-tile",  n: "Checker Tile",    cat: "floor", price: 150, ic: "⬜", floor: "#ece6f7", desc: "Black and white, sort of." },
   { id: "floor-rug",   n: "Plush Carpet",    cat: "floor", price: 130, ic: "🟪", floor: "#d8c9f2", desc: "Soft underfoot." },
   { id: "car-hatch",   n: "Little Hatch",    cat: "car", price: 1200, ic: "🚙", car: { body: "#ff7aa8", roof: "#ffd6e6", spd: 1.0,  seats: 2 }, desc: "Your first wheels." },
+  { id: "car-convert", n: "Sunset Convertible", cat: "car", price: 5200, ic: "🚗", car: { body: "#e0326b", roof: "#ffd1e3", spd: 1.6, seats: 2, conv: true }, desc: "Top down, tunes up. The fast one. (v2.8)" },
   /* Arcade prizes (v2.6) — bought with tickets at the Prize Counter,
      never for coins, so the Shop's coin tabs skip them (prizeOnly) */
   { id: "acc-pixel",   n: "Pixel Shades",    cat: "prize", prize: 40,  ic: "👾", acc: "👾", desc: "Arcade-exclusive shades. Wear them from the Closet." },
@@ -107,7 +108,11 @@ var ITEMS = [
   { id: "acc-shades",  n: "Sun Shades",      cat: "style", price: 220, ic: "🕶️", acc: "🕶️", desc: "Instant cool." },
   { id: "acc-phones",  n: "Headphones",      cat: "style", price: 320, ic: "🎧", acc: "🎧", desc: "For club nights." },
   { id: "acc-star",    n: "Star Shades",     cat: "style", price: 400, ic: "⭐", acc: "⭐", desc: "You ARE the star." },
-  { id: "acc-crown",   n: "Gold Crown",      cat: "style", price: 800, ic: "👑", acc: "👑", desc: "Royalty of the Ville." }
+  { id: "acc-crown",   n: "Gold Crown",      cat: "style", price: 800, ic: "👑", acc: "👑", desc: "Royalty of the Ville." },
+  { id: "acc-flower",  n: "Flower Crown",    cat: "style", price: 260, ic: "🌸", acc: "🌸", desc: "Spring, worn year-round. (v2.8)" },
+  { id: "acc-party",   n: "Party Hat",       cat: "style", price: 180, ic: "🎉", acc: "🎉", desc: "Always ready to celebrate. (v2.8)" },
+  { id: "outfit-gown", n: "Golden Gown",     cat: "style", price: 900, ic: "👑", outfit: "gown", desc: "Unlocks the Golden Gown outfit in your Closet. (v2.8)" },
+  { id: "outfit-vsuit", n: "Violet Suit",    cat: "style", price: 850, ic: "🟣", outfit: "vsuit", desc: "Unlocks the Violet Suit outfit in your Closet. (v2.8)" }
 ];
 function itemDef(id) { for (var i = 0; i < ITEMS.length; i++) if (ITEMS[i].id === id) return ITEMS[i]; return null; }
 
@@ -134,7 +139,11 @@ var OUTFITS = [
   { id: "shorts", n: "Shorts & Tee", ic: "🩳", c: "#3ecfa0" },
   { id: "denim",  n: "Denim Jacket", ic: "🧢", c: "#4a7fd6" },
   { id: "pjs",    n: "Cozy PJs",     ic: "🩱", c: "#b79cff" },
-  { id: "swim",   n: "Swimwear",     ic: "🩲", c: "#ffc247" }
+  { id: "swim",   n: "Swimwear",     ic: "🩲", c: "#ffc247" },
+  /* shop-bought outfits (v2.8): base maps to an LPC garment family,
+     locked names the Shop item that unlocks them */
+  { id: "gown",   n: "Golden Gown",  ic: "👑", c: "#ffc247", base: "dress", locked: "outfit-gown" },
+  { id: "vsuit",  n: "Violet Suit",  ic: "🟣", c: "#8a5cff", base: "suit",  locked: "outfit-vsuit" }
 ];
 
 var NPC_NAMES = ["Mia", "Leo", "Ash", "Nora", "Pip", "Junie", "Marco", "Tess", "Otis", "Wren", "Dax", "Lola"];
@@ -1496,6 +1505,7 @@ function lpcImg(name) {
 }
 function lpcSpec(look, opts) {
   var outfit = opts.style || "tee";
+  for (var oi2 = 0; oi2 < OUTFITS.length; oi2++) if (OUTFITS[oi2].id === outfit && OUTFITS[oi2].base) outfit = OUTFITS[oi2].base; /* shop outfits wear their base garment family (v2.8) */
   var g = opts.gender || (look.name && LPC_NPC_GENDER[look.name]) || (outfit === "dress" ? "f" : "m");
   if (outfit === "dress") g = "f";
   /* garment colour: dress/suit/denim wear their outfit colour (passed
@@ -2419,10 +2429,19 @@ function drawCar(def, x, y, s) {
   ctx.lineTo(-6 * s, -30 * s); ctx.lineTo(18 * s, -30 * s); ctx.lineTo(30 * s, -16 * s);
   ctx.lineTo(40 * s, -12 * s); ctx.lineTo(40 * s, 0);
   ctx.closePath(); ctx.fill();
-  ctx.fillStyle = roof; rr(-4 * s, -28 * s, 22 * s, 10 * s, 3 * s); ctx.fill();
-  ctx.fillStyle = "rgba(255,255,255,.55)";
-  rr(-2 * s, -26 * s, 9 * s, 7 * s, 2 * s); ctx.fill();
-  rr(9 * s, -26 * s, 8 * s, 7 * s, 2 * s); ctx.fill();
+  if (def.car.conv) {
+    /* convertible (v2.8): no roof box — seat humps + a low windshield */
+    ctx.fillStyle = shade(body, -.25);
+    rr(-2 * s, -27 * s, 9 * s, 8 * s, 3 * s); ctx.fill();
+    rr(10 * s, -27 * s, 9 * s, 8 * s, 3 * s); ctx.fill();
+    ctx.fillStyle = roof; rr(-8 * s, -31 * s, 26 * s, 5 * s, 2 * s); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.5)"; rr(-6 * s, -30 * s, 22 * s, 3 * s, 2 * s); ctx.fill();
+  } else {
+    ctx.fillStyle = roof; rr(-4 * s, -28 * s, 22 * s, 10 * s, 3 * s); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.55)";
+    rr(-2 * s, -26 * s, 9 * s, 7 * s, 2 * s); ctx.fill();
+    rr(9 * s, -26 * s, 8 * s, 7 * s, 2 * s); ctx.fill();
+  }
   ellipse(-24 * s, 0, 8 * s, 8 * s, "#241d38");
   ellipse(26 * s, 0, 8 * s, 8 * s, "#241d38");
   ellipse(-24 * s, 0, 3.4 * s, 3.4 * s, "#cfc8dd");
@@ -3582,10 +3601,11 @@ function buildCloset() {
     : '<p class="hint">No accessories yet — buy caps, bows, shades and more in the Shop, under the <b>Style</b> tab.</p>';
   $("#sheetBody").innerHTML =
     '<div class="section-t">Outfits</div><div class="grid">' + OUTFITS.map(function (o) {
+      var lockedOut = o.locked && S.owned.indexOf(o.locked) < 0; /* shop outfits unlock on purchase (v2.8) */
       return '<div class="item ' + (S.outfit === o.id ? "owned" : "") + '">' +
         '<div class="thumb" style="background:linear-gradient(150deg,' + shade(o.c, .45) + "," + o.c + ')">' + o.ic + "</div>" +
         '<div class="nm">' + esc(o.n) + "</div>" +
-        '<div class="row"><button class="buy" data-outfit="' + o.id + '" style="margin-left:0;width:100%">' + (S.outfit === o.id ? "Wearing" : "Wear") + "</button></div></div>";
+        '<div class="row"><button class="buy" data-outfit="' + o.id + '" style="margin-left:0;width:100%">' + (S.outfit === o.id ? "Wearing" : lockedOut ? "🛒 In the Shop" : "Wear") + "</button></div></div>";
     }).join("") + "</div>" +
     '<div class="section-t">Hair style</div><div class="chips-row" id="hsPick"></div>' +
     '<div class="section-t">Accessories</div>' + accHtml +
@@ -3622,7 +3642,12 @@ function buildCloset() {
     S.player.skin = b.dataset.skin; save(); buildCloset(); sfx("click");
   };
   $$("[data-outfit]", $("#sheetBody")).forEach(function (b) {
-    b.onclick = function () { S.outfit = b.dataset.outfit; save(); buildCloset(); sfx("click"); toast("Looking good ✨"); };
+    b.onclick = function () {
+      var o = null;
+      for (var i = 0; i < OUTFITS.length; i++) if (OUTFITS[i].id === b.dataset.outfit) o = OUTFITS[i];
+      if (o && o.locked && S.owned.indexOf(o.locked) < 0) { openSheet("shop", "style"); toast("That outfit is in the Shop — Style tab 🛒"); return; }
+      S.outfit = b.dataset.outfit; save(); buildCloset(); sfx("click"); toast("Looking good ✨");
+    };
   });
   $("#saveName").onclick = function () {
     var v = $("#nameEdit").value.trim().slice(0, 14);
@@ -4055,7 +4080,7 @@ function swatchRow(hostId, values, key, label) {
 function styleRow() {
   var host = $("#styleRow");
   if (!host) return;
-  host.innerHTML = OUTFITS.map(function (o) {
+  host.innerHTML = OUTFITS.filter(function (o) { return !o.locked; }).map(function (o) { /* shop outfits aren't starter picks (v2.8) */
     return '<button data-style="' + o.id + '" style="background:' + o.c + ';border-radius:10px" title="' + esc(o.n) + '"></button>';
   }).join("");
   $$("button", host).forEach(function (b) {
