@@ -43,7 +43,9 @@ var PLACES = {
   garage:       { name: "Garage",       kind: "indoor",  theme: "garage", n: 1, wx: [.30, .70] },
   cafe:         { name: "Café",         kind: "indoor",  theme: "cafe",   n: 4, wx: [.20, .80] },
   club:         { name: "Club",         kind: "indoor",  theme: "club",   n: 8, wx: [.16, .84] },
-  bank:         { name: "Bank",         kind: "indoor",  theme: "bank",   n: 3, wx: [.25, .75] }
+  bank:         { name: "Bank",         kind: "indoor",  theme: "bank",   n: 3, wx: [.25, .75] },
+  mia:          { name: "Mia's House",  kind: "indoor",  theme: "home",   n: 1, wx: [.30, .70] },
+  leo:          { name: "Leo's House",  kind: "indoor",  theme: "home",   n: 1, wx: [.30, .70] }
 };
 var PLACE_ORDER = ["downtown", "neighborhood", "home", "garage", "market", "bank", "park", "beach", "cafe", "club"];
 var PLACE_ICON = { downtown: "🏙️", neighborhood: "🏘️", home: "🏠", garage: "🚗", market: "🛒", bank: "🏦", park: "🌳", beach: "🏖️", cafe: "☕", club: "🪩" };
@@ -332,6 +334,41 @@ var BUILDINGS = [
   { place: "bank",   x: .62, icon: "🏦", name: "Bank",   color: "#5d6b82" },
   { place: "club",   x: .85, icon: "🪩", name: "Club",   color: "#7757c9" }
 ];
+/* Houses (v1.2): three of the Neighborhood houses are real, enterable homes */
+var HOUSES = [
+  { place: "home", x: .1, icon: "🏠", name: "Your House" },
+  { place: "mia",  x: .5, icon: "💛", name: "Mia's House" },
+  { place: "leo",  x: .9, icon: "🎮", name: "Leo's House" }
+];
+function houseAt(p) {
+  if (S.place !== "neighborhood") return null;
+  var hz = H * .42 + 20;
+  var top = (hz - 100) / H, bot = (hz + 14) / H;
+  if (p.y < top || p.y > bot) return null;
+  for (var i = 0; i < HOUSES.length; i++) {
+    if (Math.abs(p.x - HOUSES[i].x) < .08) return HOUSES[i];
+  }
+  return null;
+}
+function seedHouse(place) {
+  if (S.placed[place]) return;
+  if (place === "mia") {
+    S.placed.mia = [
+      { id: "sofa-pink", x: .38, y: .72, s: 1, on: true },
+      { id: "rug-round", x: .5, y: .8, s: 1, on: true },
+      { id: "bookshelf", x: .68, y: .6, s: 1, on: true },
+      { id: "plant", x: .3, y: .62, s: 1, on: true }
+    ];
+  } else if (place === "leo") {
+    S.placed.leo = [
+      { id: "sofa-mint", x: .62, y: .72, s: 1, on: true },
+      { id: "tv", x: .62, y: .56, s: 1, on: true },
+      { id: "table-round", x: .36, y: .74, s: 1, on: true },
+      { id: "lamp-floor", x: .8, y: .62, s: 1, on: true }
+    ];
+  }
+}
+
 function buildingAt(p) {
   if (S.place !== "downtown") return null;
   var hz = H * .42 + 20;
@@ -462,6 +499,19 @@ var loopRunning = false;
 function makeNPCs(place) {
   var p = PLACES[place];
   npcs = [];
+  if (place === "mia" || place === "leo") {
+    /* the resident is home (v1.2) */
+    var res = place === "mia"
+      ? { name: "Mia", look: NPC_LOOKS[0] }
+      : { name: "Leo", look: NPC_LOOKS[1] };
+    npcs.push({
+      id: "resident", name: res.name,
+      x: .5, y: .62, tx: .5, ty: .62, moving: false, wait: 2000, walk: 0,
+      skin: res.look.skin, hair: res.look.hair, shirt: res.look.shirt,
+      action: null, actionT: 0, chatT: 6000
+    });
+    return;
+  }
   for (var i = 0; i < p.n; i++) {
     var look = NPC_LOOKS[(i + place.length) % NPC_LOOKS.length];
     var x = rnd(p.wx[0], p.wx[1]), y = rnd(.46, .84);
@@ -731,6 +781,13 @@ function drawOutdoor(theme, t) {
       rr(hx + 10, hy - 54, 20, 18, 3); ctx.fill();
       ctx.fillStyle = "#5a3f2f"; rr(hx - 9, hy - 30, 18, 30, 2); ctx.fill();
     }
+    /* name plates on the enterable houses (v1.2) */
+    HOUSES.forEach(function (hs) {
+      var px = hs.x * W;
+      rr(px - 52, hy - 132, 104, 21, 10); ctx.fillStyle = "rgba(23,26,46,.82)"; ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.font = "800 11.5px Nunito, sans-serif"; ctx.textAlign = "center";
+      ctx.fillText(hs.icon + " " + hs.name, px, hy - 117);
+    });
   }
 }
 
@@ -1278,9 +1335,9 @@ stage.addEventListener("pointerdown", function (e) {
     if (cp && Math.hypot((cp.x - p.x) * W, (cp.y - .03 - p.y) * H) < 52 * k) { drive(); return; }
   }
 
-  /* 2.5) buildings: click a Downtown storefront to walk in (v1.1) */
-  var bld = buildingAt(p);
-  if (bld) { goTo(bld.place); toast("Welcome to the " + bld.name + "! " + bld.icon); return; }
+  /* 2.5) buildings + houses: click to walk in (v1.1 / v1.2) */
+  var bld = buildingAt(p) || houseAt(p);
+  if (bld) { goTo(bld.place); toast("Welcome to " + bld.name + "! " + bld.icon); return; }
 
   /* 3) walk */
   fishing = null;
@@ -1297,10 +1354,10 @@ stage.addEventListener("contextmenu", function (e) {
   if (!S.started || editMode) return;
   var p = stagePos(e);
   var k = W / 900;
-  var b = buildingAt(p);
+  var b = buildingAt(p) || houseAt(p);
   if (b) {
     openCtx(e.clientX, e.clientY, b.icon + " " + b.name, [
-      { label: "🚪 Go inside", fn: function () { goTo(b.place); toast("Welcome to the " + b.name + "! " + b.icon); } }
+      { label: "🚪 Go inside", fn: function () { goTo(b.place); toast("Welcome to " + b.name + "! " + b.icon); } }
     ]);
     return;
   }
@@ -1500,6 +1557,7 @@ function goTo(place) {
   player.y = player.ty = .80;
   player.action = null; player.actionT = 0;
   ash.x = player.x - .05; ash.y = .83; ash.moving = false;
+  seedHouse(place);
   makeNPCs(place);
   $("#locName").textContent = p.name;
   $$("[data-go]").forEach(function (b) { b.classList.toggle("active", b.dataset.go === place); });

@@ -46,6 +46,8 @@ v1.0: **Jobs** — a 💼 Work action in the town dock. At the Café or the Mark
 
 v1.1: **Point-and-click world** — the Actions dock buttons are gone; the world is the interface now, Club Penguin style. **Right-click anything** for a menu: people (Say hi / Serve order), Ash (Pet), placed furniture (Use), buildings (Go inside), or yourself/the ground (Walk here, Wave, Dance, Sit, Sleep, plus Fish at the Beach/Park, Sell catch at the Market, Work a shift at the Café/Market, Drive when your car is here). Downtown gains four real **storefront buildings** — Café, Market, Bank, Club — with signs, lit windows, and doors: click one (or right-click → Go inside) to walk in. Left-click walking/talking/interacting still works exactly as before.
 
+v1.2: **Real houses on the street** — three of the Neighborhood's houses get name plates and working doors: **Your House**, **Mia's House**, and **Leo's House**. Click (or right-click → Go inside) to visit. Mia and Leo are home when you drop by — Mia's place is seeded with a pink sofa, rug, bookshelf, and plant; Leo's with a mint sofa, big TV, table, and lamp — and you can chat with them like any town friend.
+
 ## Run as an Electron app (desktop)
 
 ```sh
