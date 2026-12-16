@@ -178,6 +178,23 @@ h1,h2,h3,h4{font-family:var(--display);margin:0;line-height:1.2}
 .energy{height:8px;border-radius:99px;background:#e9e1fa;overflow:hidden;margin-top:6px}
 .energy>i{display:block;height:100%;background:linear-gradient(90deg,var(--mint),#7de3c0)}
 
+/* v1.6: decorate inventory drawer */
+.decor-bar{position:absolute;left:12px;right:12px;bottom:12px;z-index:30;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh-2);padding:10px 12px}
+.decor-bar.drop-hot{box-shadow:0 0 0 3px rgba(138,92,255,.45),var(--sh-2)}
+.decor-items{display:flex;gap:7px;overflow-x:auto;padding-bottom:8px}
+.decor-items::-webkit-scrollbar{height:6px}.decor-items::-webkit-scrollbar-thumb{background:#e3d9f5;border-radius:99px}
+.decor-chip{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:64px;padding:7px 8px 5px;border-radius:13px;background:#f9f6ff;border:1px solid var(--line);font-weight:900;font-size:10px;color:var(--ink-2);position:relative;flex:0 0 auto}
+.decor-chip .ic{font-size:21px;line-height:1.15}
+.decor-chip:hover{background:#f2ecff}
+.decor-chip.on{border-color:var(--violet);box-shadow:0 0 0 3px rgba(138,92,255,.20);background:#f2ecff}
+.decor-chip .cnt{position:absolute;top:4px;right:6px;font-size:9px;background:var(--violet);color:#fff;border-radius:99px;padding:1px 5px}
+.decor-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.decor-actions .chip{background:#f7f3ff}
+.decor-actions .chip:hover{background:#efe8ff}
+.decor-done{background:linear-gradient(120deg,var(--accent),var(--violet))!important;color:#fff;border-color:transparent}
+.decor-hint{font-size:11px;color:var(--ink-3);font-weight:800;margin-top:7px}
+.decor-empty{font-size:12px;color:var(--ink-3);font-weight:800;padding:8px 4px}
+
 /* v1.1: right-click context menus */
 .ctxmenu{position:absolute;z-index:60;min-width:178px;background:#fff;border-radius:15px;box-shadow:0 14px 38px rgba(27,20,48,.30);padding:6px;border:1px solid #eee7fb}
 .ctxmenu .ctx-head{font-family:var(--display);font-weight:700;font-size:13px;color:var(--ink);padding:7px 10px 5px}

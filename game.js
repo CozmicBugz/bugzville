@@ -493,6 +493,7 @@ function drawFishing(t) {
 }
 var npcs = [], particles = [], speech = null;
 var camZoom = 1, photoMode = false, editMode = false, editGhost = null;
+var editSel = null, dragItem = null, dragMoved = false;
 var lastT = performance.now();
 var loopRunning = false;
 
@@ -1000,6 +1001,10 @@ function drawOutdoor(theme, t) {
 function drawFurniture(it, x, y, s, t) {
   var def = itemDef(it.id); if (!def) return;
   ctx.save(); ctx.translate(x, y);
+  /* 4-direction facing (v1.6): 1/2 flip the sprite, 2 shades the "back", 3 nudges it */
+  var rot = it.r || 0;
+  if (rot === 1 || rot === 2) ctx.scale(-1, 1);
+  else if (rot === 3) ctx.scale(.92, 1);
   var col = def.c || "#ccc";
   switch (def.kind) {
     case "sofa":
@@ -1174,6 +1179,10 @@ function drawFurniture(it, x, y, s, t) {
       ctx.fillText(label, 0, -20 * s);
       break;
   }
+  if (rot === 2) { /* seen from behind */
+    ctx.fillStyle = "rgba(27,20,48,.15)";
+    rr(-42 * s, -72 * s, 84 * s, 74 * s, 10 * s); ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -1292,6 +1301,11 @@ function draw(t) {
     var o = list[q];
     if (o.t === "item") {
       drawFurniture(o.it, o.sp.x, o.sp.y, (o.it.s || 1) * k, t);
+      if (editMode && editSel === o.it) {
+        ctx.strokeStyle = "rgba(138,92,255,.85)"; ctx.lineWidth = 2; ctx.setLineDash([5, 5]);
+        ctx.beginPath(); ctx.ellipse(o.sp.x, o.sp.y, 36 * k, 13 * k, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+      }
     } else if (o.t === "npc") {
       var n = o.n;
       drawPerson(o.sp.x, o.sp.y, k * 1.05, n, { walk: n.walk, action: n.action, actionT: n.actionT });
@@ -1499,18 +1513,21 @@ stage.addEventListener("pointerdown", function (e) {
     var placed0 = S.placed[S.place];
     if (editGhost) {
       if (isIso() && (p.x < .03 || p.x > .97 || p.y < .03 || p.y > .97)) { toast("That's the wall — drop it on the floor"); return; }
-      placed0.push({ id: editGhost.id, x: clamp(p.x, .04, .96), y: clamp(p.y, .04, .96), s: editGhost.s || 1, on: editGhost.on, r: editGhost.r || 0, uid: "p" + now() });
-      editGhost = null; save(); sfx("pop"); toast("Placed ✓");
+      var dropped = { id: editGhost.id, x: clamp(p.x, .04, .96), y: clamp(p.y, .04, .96), s: editGhost.s || 1, on: editGhost.on, r: editGhost.r || 0, uid: "p" + now() };
+      placed0.push(dropped);
+      editGhost = null; editSel = dropped; save(); sfx("pop"); toast("Placed ✓ — drag to move, R to rotate");
+      renderDecorBar();
       return;
     }
-    for (var i = 0; i < placed0.length; i++) {
+    for (var i = placed0.length - 1; i >= 0; i--) {
       var it = placed0[i];
       if (distPx(it, px) < 46 * k) {
-        S.placed[S.place].splice(i, 1);
-        editGhost = it; save(); sfx("click"); toast("Picked up — click to drop");
+        editSel = it; dragItem = it; dragMoved = false;
+        sfx("click"); renderDecorBar();
         return;
       }
     }
+    editSel = null; renderDecorBar();
     if (!isIso() && p.y < .40 && PLACES[S.place].kind === "indoor") return;
     if (isIso() && (p.x < .03 || p.x > .97 || p.y < .03 || p.y > .97)) return;
     setPlayerTarget(p.x, p.y);
@@ -1558,13 +1575,47 @@ stage.addEventListener("pointerdown", function (e) {
   sfx("click");
 });
 
-/* the held item follows the pointer while decorating */
+/* the held item follows the pointer while decorating; placed items drag */
 stage.addEventListener("pointermove", function (e) {
-  if (editMode && editGhost) {
+  if (!editMode) return;
+  if (editGhost) {
     var gp = stagePos(e);
     editGhost.x = clamp(gp.x, .03, .97);
     editGhost.y = clamp(gp.y, .03, .97);
   }
+  if (dragItem) {
+    var dp = stagePos(e);
+    dragItem.x = clamp(dp.x, .04, .96);
+    dragItem.y = clamp(dp.y, .04, .96);
+    dragMoved = true;
+    var bar = $("#decorBar");
+    if (bar && !bar.hidden) {
+      var br = bar.getBoundingClientRect();
+      bar.classList.toggle("drop-hot", e.clientX >= br.left && e.clientX <= br.right && e.clientY >= br.top && e.clientY <= br.bottom);
+    }
+  }
+});
+/* dropping a dragged item on the drawer stores it back in the inventory */
+document.addEventListener("pointerup", function (e) {
+  if (!dragItem) return;
+  var bar = $("#decorBar");
+  var stored = false;
+  if (bar && !bar.hidden) {
+    var br = bar.getBoundingClientRect();
+    if (e.clientX >= br.left && e.clientX <= br.right && e.clientY >= br.top && e.clientY <= br.bottom) {
+      var arr = S.placed[S.place] || [];
+      var ix = arr.indexOf(dragItem);
+      if (ix >= 0) arr.splice(ix, 1);
+      if (editSel === dragItem) editSel = null;
+      stored = true;
+      toast("Stored back in your inventory 📦");
+      sfx("pop");
+    }
+    bar.classList.remove("drop-hot");
+  }
+  if (!stored && dragMoved) save();
+  dragItem = null; dragMoved = false;
+  if (editMode) renderDecorBar();
 });
 
 /* right-click menus (v1.1): actions live on the world, not on buttons */
@@ -1769,6 +1820,7 @@ function drive() {
 /* ---------------- NAV ---------------- */
 function goTo(place) {
   if (!PLACES[place]) return;
+  if (editMode) exitDecorate();
   closeCtx();
   fishing = null;
   if (shift && shift.place !== place) { shift = null; npcs.forEach(function (n) { n.pendingOrder = null; }); }
@@ -1883,7 +1935,7 @@ var SHEET_META = {
   quests: ["Daily quests", "Resets each day"],
   bank: ["Bank", "Coins, gems and your daily bonus"],
   profile: ["Your profile", "Everything you've done"],
-  decorate: ["Decorate", "Click the room to place · click an item to pick it up"]
+  decorate: ["Decorate", "Wallpaper, floors & placed items for this place"]
 };
 function openSheet(kind, arg) {
   sheetKind = kind;
@@ -1909,10 +1961,8 @@ function openSheet(kind, arg) {
 function closeSheet() {
   sheet.classList.remove("show");
   scrim.classList.remove("show");
-  if (sheetKind === "decorate") {
-    editMode = false; editGhost = null;
-    $("#btnDecorate").classList.remove("on");
-  }
+  /* v1.6: decorate mode is owned by enterDecorate/exitDecorate now —
+     closing the Walls & Floors sheet no longer exits it. */
   sheetKind = null;
 }
 $("#sheetClose").onclick = closeSheet;
@@ -2212,7 +2262,7 @@ function buildDecorate() {
   }
 
   $("#sheetBody").innerHTML = wallTab + palette + wallPal + floorPal + listed +
-    '<p class="hint">Pick an item above, then click the room to drop it. Click a placed item while decorating to pick it back up.</p>';
+    '<p class="hint">Pick an item above, then click the room to drop it. While decorating you can drag placed items to move them, press R to rotate, and drag an item onto the bottom drawer to store it.</p>';
 
   if (owned.length) {
     $("#pal").innerHTML = owned.map(function (id) {
@@ -2222,12 +2272,14 @@ function buildDecorate() {
     $$("[data-pick]", $("#pal")).forEach(function (b) {
       b.onclick = function () {
         var id = b.dataset.pick;
-        editGhost = { id: id, x: .5, y: .7, s: 1, on: true };
+        editGhost = { id: id, x: .5, y: .7, s: 1, on: true, r: 0 };
         editMode = true;
         $$("#pal button").forEach(function (x) { x.classList.remove("on"); });
         b.classList.add("on");
         closeSheet();
         $("#btnDecorate").classList.add("on");
+        $("#decorBar").hidden = false;
+        renderDecorBar();
         toast("Click the room to place it");
       };
     });
@@ -2258,6 +2310,66 @@ function buildDecorate() {
   if (rw) rw.onclick = function () { delete S.walls[S.place]; save(); buildDecorate(); };
   var rf = $("#resetFloors");
   if (rf) rf.onclick = function () { delete S.floors[S.place]; save(); buildDecorate(); };
+}
+
+/* ---------------- DECORATE MODE (v1.6) ---------------- */
+function enterDecorate() {
+  editMode = true; editSel = null; editGhost = null;
+  $("#btnDecorate").classList.add("on");
+  $("#decorBar").hidden = false;
+  renderDecorBar();
+  toast("Decorating " + PLACES[S.place].name + " — pick an item below 🛋️");
+  sfx("click");
+}
+function exitDecorate() {
+  editMode = false; editGhost = null; editSel = null; dragItem = null; dragMoved = false;
+  $("#btnDecorate").classList.remove("on");
+  var bar = $("#decorBar"); if (bar) bar.hidden = true;
+  save();
+}
+function renderDecorBar() {
+  var host = $("#decorItems"); if (!host) return;
+  var owned = S.owned.filter(function (id) { var d = itemDef(id); return d && (d.cat === "furniture" || d.cat === "decor"); });
+  if (!owned.length) {
+    host.innerHTML = '<div class="decor-empty">Nothing to place yet — buy furniture &amp; decor in the Shop 🛍️</div>';
+    return;
+  }
+  var placedHere = S.placed[S.place] || [];
+  host.innerHTML = owned.map(function (id) {
+    var d = itemDef(id);
+    var cnt = 0;
+    placedHere.forEach(function (it) { if (it.id === id) cnt++; });
+    var on = editGhost && editGhost.id === id;
+    return '<button class="decor-chip' + (on ? " on" : "") + '" data-chip="' + id + '"><span class="ic">' + d.ic + "</span>" + esc(d.n) + (cnt ? '<span class="cnt">' + cnt + " here</span>" : "") + "</button>";
+  }).join("");
+  $$("[data-chip]", host).forEach(function (b) {
+    b.onclick = function () {
+      editSel = null;
+      editGhost = { id: b.dataset.chip, x: player.x, y: player.y, s: 1, on: true, r: 0 };
+      renderDecorBar();
+      toast("Click the room to drop it — R rotates");
+      sfx("click");
+    };
+  });
+}
+function rotateHeld() {
+  var target = editGhost || editSel;
+  if (!target) { toast("Pick an item, or click a placed one first"); return; }
+  target.r = ((target.r || 0) + 1) % 4;
+  if (!editGhost) save();
+  sfx("click");
+}
+function storeHeld() {
+  if (editGhost) { editGhost = null; renderDecorBar(); toast("Put back 📦"); return; }
+  if (editSel) {
+    var arr = S.placed[S.place] || [];
+    var ix = arr.indexOf(editSel);
+    if (ix >= 0) arr.splice(ix, 1);
+    editSel = null; save(); renderDecorBar();
+    toast("Stored back in your inventory 📦"); sfx("pop");
+    return;
+  }
+  toast("Select a placed item first");
 }
 
 /* ---------------- WIRING ---------------- */
@@ -2291,14 +2403,21 @@ $("#btnZoom").onclick = function () {
   toast(camZoom === 1 ? "Zoom out" : "Zoom in");
 };
 $("#btnDecorate").onclick = function () {
-  if (editMode) {
-    editMode = false; editGhost = null;
-    this.classList.remove("on");
-    toast("Done decorating");
-    return;
-  }
-  openSheet("decorate");
+  if (editMode) { exitDecorate(); toast("Done decorating"); }
+  else enterDecorate();
 };
+$("#decorDone").onclick = function () { exitDecorate(); toast("Done decorating"); };
+$("#decorRotate").onclick = function () { rotateHeld(); };
+$("#decorStore").onclick = function () { storeHeld(); };
+$("#decorWalls").onclick = function () { openSheet("decorate"); };
+document.addEventListener("keydown", function (e) {
+  if (!editMode) return;
+  var tag = (e.target && e.target.tagName) || "";
+  if (tag === "INPUT" || tag === "TEXTAREA") return;
+  if (e.key === "r" || e.key === "R") rotateHeld();
+  else if (e.key === "Delete" || e.key === "Backspace") storeHeld();
+  else if (e.key === "Escape") exitDecorate();
+});
 
 /* ---------------- CHARACTER CREATOR ---------------- */
 var draft = { name: "", skin: SKINS[0], hair: HAIRS[0], shirt: SHIRTS[0], style: "tee" };

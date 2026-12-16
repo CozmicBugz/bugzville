@@ -17,6 +17,13 @@ try {
   if (w && Number.isFinite(w.coins)) coins = w.coins;
 } catch {}
 let editMode = false;
+/* v1.6: decorate inventory + placed decor (new fields in the same save) */
+let inv = Array.isArray(save.inv) ? save.inv.slice() : [];
+let decor = Array.isArray(save.decor) ? save.decor : [];
+let currentRoomName = "living";
+let pendingInv = null;
+let selDecor = null;
+const ITEM_ICONS = { "Potted Palm": "🪴", "Cozy Chair": "🪑", "Happy Lamp": "💡", "Beach Poster": "🖼️", "Telescope": "🔭", "Bookshelf": "📚", "Gaming Desk": "🖥️", "Christmas Tree": "🎄" };
 let questCount = Number.isFinite(save.quest) ? save.quest : 0;
 let visitedThemes = new Set(save.visited || []);
 let questRewarded = !!save.rewarded;
@@ -38,7 +45,7 @@ coinCount.textContent = formatCoins(coins);
 { const badge = $(".level"); if (badge) badge.textContent = level(); }
 function persist() {
   try {
-    localStorage.setItem("yoworld-save", JSON.stringify({ coins, quest: questCount, visited: [...visitedThemes], rewarded: questRewarded, outfit, xp, bonusDate, lastCook }));
+    localStorage.setItem("yoworld-save", JSON.stringify({ coins, quest: questCount, visited: [...visitedThemes], rewarded: questRewarded, outfit, xp, bonusDate, lastCook, inv, decor }));
     localStorage.setItem("yoworld-wallet", JSON.stringify({ coins }));
     localStorage.setItem("yoworld-theme", currentTheme);
   } catch {}
@@ -103,7 +110,22 @@ function formatCoins(value) {
 }
 
 room.addEventListener("click", (event) => {
-  if (editMode || event.target.closest(".furniture") || event.target.closest(".npc") || event.target.closest(".avatar")) return;
+  if (editMode) {
+    /* v1.6: with an inventory item in hand, a room click places it */
+    if (pendingInv && !event.target.closest(".decor-piece")) {
+      const rect = room.getBoundingClientRect();
+      const x = ((event.clientX - rect.left) / rect.width) * 100;
+      const y = ((event.clientY - rect.top) / rect.height) * 100;
+      const ix = inv.indexOf(pendingInv);
+      if (ix >= 0) inv.splice(ix, 1);
+      decor.push({ item: pendingInv, icon: ITEM_ICONS[pendingInv] || "🎁", x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, r: 0, room: currentRoomName });
+      pendingInv = null;
+      persist(); renderDecor(); renderDecorChips();
+      showToast("Placed! Drag it to move it, Rotate to turn it");
+    }
+    return;
+  }
+  if (event.target.closest(".furniture") || event.target.closest(".npc") || event.target.closest(".avatar") || event.target.closest(".decor-piece")) return;
   const rect = room.getBoundingClientRect();
   const x = ((event.clientX - rect.left) / rect.width) * 100;
   const y = ((event.clientY - rect.top) / rect.height) * 100;
@@ -203,7 +225,106 @@ $("#editButton").addEventListener("click", () => {
   $("#editButton").innerHTML = editMode
     ? '<svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></svg> Done'
     : '<svg viewBox="0 0 24 24"><path d="M4 20h4l11-11-4-4L4 16v4Zm9-13 4 4" /></svg> Edit Room';
-  showToast(editMode ? "Tap furniture to collect" : "Room saved");
+  const drawer = $("#decorDrawer");
+  if (drawer) drawer.hidden = !editMode;
+  if (editMode) { renderDecorChips(); showToast("Decorating — pick an item from the drawer below"); }
+  else { pendingInv = null; selDecor = null; renderDecor(); showToast("Room saved"); }
+});
+
+/* ===== v1.6: decorate drawer — inventory, drag, rotate, store ===== */
+function renderDecorChips() {
+  const host = $("#decorChips");
+  if (!host) return;
+  if (!inv.length) {
+    host.innerHTML = '<div class="decor-empty">Your inventory is empty — buy something in the Shop and it lands here 🛍️</div>';
+    return;
+  }
+  const counts = {};
+  inv.forEach((name) => { counts[name] = (counts[name] || 0) + 1; });
+  host.innerHTML = "";
+  Object.keys(counts).forEach((name) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "decor-chip" + (pendingInv === name ? " on" : "");
+    b.innerHTML = `<span class="ic">${ITEM_ICONS[name] || "🎁"}</span>${name}<span class="cnt">${counts[name]}</span>`;
+    b.addEventListener("click", () => {
+      pendingInv = pendingInv === name ? null : name;
+      renderDecorChips();
+      if (pendingInv) showToast(`Tap the room to place the ${name}`);
+    });
+    host.appendChild(b);
+  });
+}
+function renderDecor() {
+  $$(".decor-piece", room).forEach((el) => el.remove());
+  decor.forEach((d) => {
+    if (d.room !== currentRoomName) return;
+    const el = document.createElement("div");
+    el.className = "decor-piece" + (selDecor === d ? " sel" : "");
+    el.textContent = d.icon;
+    el.style.left = `${d.x}%`;
+    el.style.top = `${d.y}%`;
+    el.style.transform = `translate(-50%,-85%) rotate(${d.r || 0}deg)`;
+    el.title = d.item;
+    el.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (!editMode) { showToast(d.item); return; }
+      selDecor = d; renderDecor();
+    });
+    el.addEventListener("dblclick", (event) => {
+      event.stopPropagation();
+      if (!editMode) return;
+      d.r = ((d.r || 0) + 90) % 360;
+      persist(); renderDecor();
+    });
+    el.addEventListener("pointerdown", (event) => {
+      if (!editMode) return;
+      event.stopPropagation();
+      selDecor = d;
+      el.setPointerCapture(event.pointerId);
+      const move = (ev) => {
+        const rect = room.getBoundingClientRect();
+        d.x = Math.max(4, Math.min(96, ((ev.clientX - rect.left) / rect.width) * 100));
+        d.y = Math.max(18, Math.min(94, ((ev.clientY - rect.top) / rect.height) * 100));
+        el.style.left = `${d.x}%`;
+        el.style.top = `${d.y}%`;
+        const drawer = $("#decorDrawer");
+        if (drawer && !drawer.hidden) {
+          const dr = drawer.getBoundingClientRect();
+          drawer.classList.toggle("drop-hot", ev.clientX >= dr.left && ev.clientX <= dr.right && ev.clientY >= dr.top && ev.clientY <= dr.bottom);
+        }
+      };
+      const up = (ev) => {
+        el.removeEventListener("pointermove", move);
+        el.removeEventListener("pointerup", up);
+        const drawer = $("#decorDrawer");
+        let stored = false;
+        if (drawer && !drawer.hidden) {
+          const dr = drawer.getBoundingClientRect();
+          drawer.classList.remove("drop-hot");
+          if (ev.clientX >= dr.left && ev.clientX <= dr.right && ev.clientY >= dr.top && ev.clientY <= dr.bottom) {
+            const ix = decor.indexOf(d);
+            if (ix >= 0) decor.splice(ix, 1);
+            inv.push(d.item);
+            if (selDecor === d) selDecor = null;
+            stored = true;
+            showToast(`${d.item} stored back in your inventory 📦`);
+          }
+        }
+        persist(); renderDecor(); renderDecorChips();
+        if (!stored) renderDecor();
+      };
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", up);
+    });
+    room.appendChild(el);
+  });
+}
+const rotateBtn = $("#decorRotateBtn");
+if (rotateBtn) rotateBtn.addEventListener("click", () => {
+  if (!selDecor) { showToast("Click a placed piece first"); return; }
+  selDecor.r = ((selDecor.r || 0) + 90) % 360;
+  persist(); renderDecor();
 });
 
 $$(".furniture").forEach((item) => {
@@ -256,8 +377,10 @@ $$(".shop-item").forEach((item) => {
     }
     coins -= cost;
     coinCount.textContent = formatCoins(coins);
+    inv.push(item.dataset.item);
     persist();
-    showToast(`${item.dataset.item} added to your room`);
+    renderDecorChips();
+    showToast(`${item.dataset.item} added to your inventory — Edit Room to place it`);
     closeShop();
     if (item.dataset.themeLink) setTheme(item.dataset.themeLink);
   });
@@ -350,6 +473,8 @@ $$(".friend-row").forEach((row) => {
 });
 
 function setRoom(name) {
+  currentRoomName = name;
+  renderDecor();
   room.classList.toggle("in-bedroom", name === "bedroom");
   room.classList.toggle("in-yard", name === "yard");
   room.classList.toggle("in-kitchen", name === "kitchen");
@@ -376,3 +501,6 @@ $("#cameraButton").addEventListener("click", () => {
 });
 
 $("#profileButton").addEventListener("click", () => showToast(`Jake · Level ${level()} · ${xp} XP`));
+
+renderDecor();
+renderDecorChips();
