@@ -454,6 +454,7 @@ function selfItems(p) {
     { label: "🪑 Sit", fn: sitAction },
     { label: "😴 Sleep", fn: sleepButton }
   ];
+  if (S.place === "bank") { rollDay(); if (!S.daily.bonus) items.push({ label: "🏦 Collect daily allowance", fn: collectAllowance }); }
   if (S.place === "beach" || S.place === "park") items.push({ label: "🎣 Fish", fn: startFishing });
   if (S.place === "market") items.push({ label: "🐟 Sell catch", fn: sellCatch });
   if (S.place === "cafe" || S.place === "market") items.push({ label: "💼 Work a shift", fn: startShift });
@@ -524,6 +525,7 @@ var loopRunning = false;
 function makeNPCs(place) {
   var p = PLACES[place];
   npcs = [];
+  seatClaims = [];
   if (place === "mia" || place === "leo") {
     /* the resident is home (v1.2) */
     var res = place === "mia"
@@ -551,6 +553,45 @@ function makeNPCs(place) {
       action: null, actionT: 0, chatT: rnd(8000, 26000)
     });
   }
+}
+
+/* --- NPC routines (v1.8): stroll between buildings, sit on seats, wave back --- */
+var seatClaims = [];
+function findSeat(n) {
+  var placed = S.placed[S.place] || [];
+  var best = null, bestD = Infinity;
+  for (var i = 0; i < placed.length; i++) {
+    var def = itemDef(placed[i].id);
+    if (!def || (def.kind !== "sofa" && def.kind !== "chair" && def.kind !== "beanbag")) continue;
+    if (seatClaims.indexOf(placed[i]) >= 0) continue;
+    var d = Math.hypot(placed[i].x - n.x, placed[i].y - n.y);
+    if (d < bestD) { bestD = d; best = placed[i]; }
+  }
+  return best;
+}
+function npcDecide(n) {
+  var p = PLACES[S.place];
+  var r = Math.random();
+  if (r < .38) {
+    var seat = findSeat(n);
+    if (seat) {
+      n.mode = "sit"; n.seatRef = seat; seatClaims.push(seat);
+      setActorTarget(n, seat.x, seat.y + .01);
+      n.moving = true;
+      return;
+    }
+  }
+  if (S.place === "downtown" && r < .78) { /* stroll between the storefronts */
+    var b = pick(BUILDINGS);
+    n.mode = "roam";
+    n.tx = clamp(b.x + rnd(-.035, .035), .06, .94); n.ty = rnd(.76, .86); n.path = null;
+    n.moving = true;
+    return;
+  }
+  n.mode = "roam";
+  if (isIso()) setActorTarget(n, rnd(.12, .88), rnd(.14, .88));
+  else { n.tx = rnd(p.wx[0], p.wx[1]); n.ty = rnd(.46, .86); n.path = null; }
+  n.moving = true;
 }
 
 /* --- primitives --- */
@@ -607,15 +648,24 @@ function drawPerson(x, y, s, look, opts) {
   var walk = opts.walk || 0, action = opts.action, actionT = opts.actionT || 0;
   var bob = Math.sin(walk * 2) * 1.1 * s;
   var swing = Math.sin(walk * 2) * 5 * s;
-  ctx.save(); ctx.translate(x, y - bob);
-  shadow(0, bob + 2, 13 * s, .16);
+  var sitting = action === "sit";
+  ctx.save(); ctx.translate(x, y - bob + (sitting ? 7 * s : 0));
+  shadow(0, bob + 2 - (sitting ? 7 * s : 0), 13 * s, .16);
   var legC = style === "suit" ? "#2b2740" : (style === "dress" || style === "swim") ? skin : style === "pjs" ? "#e9e2ff" : "#3d4b6e";
   ctx.fillStyle = legC;
-  rr(-6 * s, -14 * s, 5 * s, 14 * s + swing, 2.4 * s); ctx.fill();
-  rr(1 * s, -14 * s, 5 * s, 14 * s - swing, 2.4 * s); ctx.fill();
-  ctx.fillStyle = "#241d38";
-  rr(-6.5 * s, -2 * s + swing, 6 * s, 3.2 * s, 1.6 * s); ctx.fill();
-  rr(.8 * s, -2 * s - swing, 6 * s, 3.2 * s, 1.6 * s); ctx.fill();
+  if (sitting) { /* folded legs, feet forward (v1.8) */
+    rr(-11 * s, -9 * s, 10.5 * s, 4.6 * s, 2.2 * s); ctx.fill();
+    rr(.5 * s, -9 * s, 10.5 * s, 4.6 * s, 2.2 * s); ctx.fill();
+    ctx.fillStyle = "#241d38";
+    rr(-13.5 * s, -8.6 * s, 4.6 * s, 4 * s, 1.8 * s); ctx.fill();
+    rr(8.9 * s, -8.6 * s, 4.6 * s, 4 * s, 1.8 * s); ctx.fill();
+  } else {
+    rr(-6 * s, -14 * s, 5 * s, 14 * s + swing, 2.4 * s); ctx.fill();
+    rr(1 * s, -14 * s, 5 * s, 14 * s - swing, 2.4 * s); ctx.fill();
+    ctx.fillStyle = "#241d38";
+    rr(-6.5 * s, -2 * s + swing, 6 * s, 3.2 * s, 1.6 * s); ctx.fill();
+    rr(.8 * s, -2 * s - swing, 6 * s, 3.2 * s, 1.6 * s); ctx.fill();
+  }
   if (style === "dress") {
     ctx.fillStyle = shirt; ctx.beginPath();
     ctx.moveTo(-8 * s, -22 * s); ctx.lineTo(8 * s, -22 * s); ctx.lineTo(11 * s, -10 * s); ctx.lineTo(-11 * s, -10 * s);
@@ -915,6 +965,46 @@ function setPlayerTarget(x, y) {
   setActorTarget(player, x, y);
   if (!isIso()) player.ty = clamp(y, PLACES[S.place].kind === "indoor" ? .45 : .44, .95);
   player.action = null; player.actionT = 0;
+}
+
+/* Bank counter (v1.8): collect the daily allowance in person */
+function collectAllowance() {
+  rollDay();
+  if (S.daily.bonus) { toast("Allowance already collected today — come back tomorrow 🏦"); sfx("error"); return; }
+  var amount = 150 + Math.floor(Math.random() * 251);
+  S.coins += amount; S.daily.bonus = true;
+  updateHud(); save(); sfx("coin");
+  burst(.5, .8, "#ffc247", 18);
+  toast("Daily allowance: +" + amount + " coins 🏦");
+  say(S.player.name, "Allowance day! +" + amount + " coins 🏦", player.x, player.y - .12);
+}
+function drawBankCounter(t) {
+  rollDay();
+  var k = W / 900;
+  var x0 = W * .33, x1 = W * .67, y0 = H * .795, y1 = H * .885;
+  ctx.fillStyle = "rgba(0,0,0,.12)";
+  ctx.beginPath(); ctx.ellipse((x0 + x1) / 2, y1 + 5, (x1 - x0) / 2, 7, 0, 0, 6.29); ctx.fill();
+  ctx.fillStyle = "#7a5c3e"; rr(x0, y0, x1 - x0, y1 - y0, 8); ctx.fill();
+  ctx.fillStyle = "#966f47"; rr(x0, y0, x1 - x0, 12, 8); ctx.fill();
+  ctx.fillStyle = "#5d4630"; rr(x0 + 12, y0 + 24, (x1 - x0) / 2 - 24, y1 - y0 - 34, 5); ctx.fill();
+  ctx.fillStyle = "#ffd166"; ctx.font = "900 " + Math.round(12 * k) + "px Nunito, sans-serif"; ctx.textAlign = "center";
+  ctx.fillText("BANK OF BUGZVILLE", (x0 + x1) / 2 + (x1 - x0) / 4, y0 + 44 * k);
+  if (!S.daily.bonus) {
+    var bobY = Math.sin(t * .004) * 4;
+    ctx.font = Math.round(24 * k) + "px serif";
+    ctx.fillText("💰", (x0 + x1) / 2, y0 - 34 + bobY);
+    var label = "Daily allowance — click the counter!";
+    ctx.font = "900 " + Math.round(12.5 * k) + "px Nunito, sans-serif";
+    var lw = ctx.measureText(label).width + 22;
+    ctx.fillStyle = "#ffffff";
+    rr((x0 + x1) / 2 - lw / 2, y0 - 66 + bobY, lw, 22, 11); ctx.fill();
+    ctx.fillStyle = "#7a4a00";
+    ctx.fillText(label, (x0 + x1) / 2, y0 - 51 + bobY);
+  } else {
+    ctx.fillStyle = "rgba(255,255,255,.8)";
+    ctx.font = "900 " + Math.round(12.5 * k) + "px Nunito, sans-serif";
+    ctx.fillText("🏦 Allowance paid today ✓", (x0 + x1) / 2, y0 - 12);
+  }
 }
 
 function drawOutdoor(theme, t) {
@@ -1310,6 +1400,7 @@ function draw(t) {
       for (var b = 0; b < 5; b++) ctx.fillRect(W * .1 + b * W * .17, H * .12, W * .1, H * .22);
       ctx.fillStyle = "#b9aee0";
       for (var b2 = 0; b2 < 5; b2++) ctx.fillRect(W * .1 + b2 * W * .17, H * .34, W * .1, 8);
+      drawBankCounter(t);
     }
     if (place.theme === "garage") {
       ctx.fillStyle = "rgba(0,0,0,.30)"; ctx.fillRect(0, 0, W, H * .42);
@@ -1486,20 +1577,46 @@ function updateActors(dt) {
       n.chatT = rnd(14000, 40000);
       if (Math.random() < .35) say(n.name, pick(CHATTER), n.x, n.y - .1);
     }
+    /* routines (v1.8): sitting is a state of its own */
+    if (n.mode === "sitting") {
+      if (now() > (n.sitUntil || 0)) {
+        n.action = null; n.mode = "roam"; n.wait = rnd(600, 2200);
+        if (n.seatRef) {
+          var ci = seatClaims.indexOf(n.seatRef);
+          if (ci >= 0) seatClaims.splice(ci, 1);
+          n.seatRef = null;
+        }
+      }
+      continue;
+    }
+    if (n.mode === "sit" && !n.moving) { /* arrived at the seat — settle in */
+      n.mode = "sitting";
+      n.action = "sit"; n.actionT = 0;
+      n.sitUntil = now() + rnd(6000, 14000);
+      if (n.seatRef) { n.x = n.seatRef.x; n.y = n.seatRef.y + .015; }
+      continue;
+    }
     if (n.action) {
       n.actionT += dt;
       if (n.actionT > 3000) { n.action = null; n.actionT = 0; }
       continue;
     }
-    n.wait -= dt;
-    if (!n.moving && n.wait <= 0) {
-      if (isIso()) setActorTarget(n, rnd(.12, .88), rnd(.14, .88));
-      else { n.tx = rnd(p.wx[0], p.wx[1]); n.ty = rnd(.46, .86); n.path = null; }
-      n.moving = true;
+    /* wave at the player when they wander close */
+    if (!n.moving && (!n.waveCd || now() > n.waveCd)) {
+      var pd = Math.hypot(n.x - player.x, n.y - player.y);
+      if (pd < .15 && Math.random() < .3) {
+        n.waveCd = now() + 20000;
+        n.action = "wave"; n.actionT = 0;
+        spawnEmote(n, "👋");
+        if (Math.random() < .5) say(n.name, pick(["oh hi!", "hey hey 👋", "nice to see you!"]), n.x, n.y - .1);
+        continue;
+      }
     }
+    n.wait -= dt;
+    if (!n.moving && n.wait <= 0) npcDecide(n);
     if (n.moving) {
       var stillMoving = stepActor(n, dt, .00022, .011);
-      if (!stillMoving) { n.moving = false; n.wait = rnd(1500, 7000); n.walk = 0; }
+      if (!stillMoving) { n.moving = false; n.walk = 0; if (n.mode !== "sit") n.wait = rnd(1500, 7000); }
     }
   }
 }
@@ -1629,7 +1746,10 @@ stage.addEventListener("pointerdown", function (e) {
     return;
   }
 
-  /* 0) Ash first — he's a good boy (v0.7) */
+  /* 0) the Bank counter comes first — Ash likes to nap right in front of it (v1.8) */
+  if (S.place === "bank" && p.x > .32 && p.x < .68 && p.y > .76 && p.y < .91) { collectAllowance(); return; }
+
+  /* 0.5) Ash — he's a good boy (v0.7) */
   if (distPx({ x: ash.x, y: ash.y }, px) < 54 * k + 14) {
     petAsh();
     return;
@@ -1868,6 +1988,11 @@ function talkTo(n) {
   say(S.player.name, "Hi " + n.name + "!", player.x, player.y - .12);
   addXP(2); S.stats.waves++; qTick("wave5"); sfx("pop");
   setPlayerTarget(n.x + .06, n.y);
+  /* greeted NPCs sometimes wander over to you (v1.8) */
+  if (Math.random() < .5 && n.mode !== "sitting" && n.mode !== "sit") {
+    var gd = Math.hypot(n.x - player.x, n.y - player.y);
+    if (gd > .12) { setActorTarget(n, player.x - .07, player.y + .01); n.moving = true; }
+  }
 }
 function wave() {
   player.action = "wave"; player.actionT = 0;
@@ -1960,6 +2085,13 @@ function goTo(place) {
     toast("First visit to " + p.name + "! +8 XP");
   }
   qTick("visit3");
+  if (place === "bank") { /* daily allowance hint, once a day (v1.8) */
+    rollDay();
+    if (!S.daily.bonus && !S.flags["bankHint_" + today()]) {
+      S.flags["bankHint_" + today()] = 1;
+      setTimeout(function () { toast("Your daily allowance is waiting at the counter 💰"); }, 700);
+    }
+  }
   renderPeople(); save(); sfx("click");
 }
 
@@ -2046,7 +2178,7 @@ var SHEET_META = {
   map: ["Town map", "Walk anywhere"],
   friends: ["People", "Say hi for XP"],
   quests: ["Daily quests", "Resets each day"],
-  bank: ["Bank", "Coins, gems and your daily bonus"],
+  bank: ["Bank", "Coins, gems and your daily allowance — or collect it at the counter"],
   profile: ["Your profile", "Everything you've done"],
   decorate: ["Decorate", "Wallpaper, floors & placed items for this place"]
 };
@@ -2295,7 +2427,7 @@ function buildBank() {
     '<div class="stat-grid">' +
     '<div class="stat"><div class="k">Coins</div><div class="v">' + fmt(S.coins) + "</div></div>" +
     '<div class="stat"><div class="k">Gems</div><div class="v">' + fmt(S.gems) + " ◆</div></div></div>" +
-    '<button class="btn-primary" id="bonusBtn"' + (ready ? "" : " disabled") + ">" + (ready ? "🎁 Claim daily bonus (150–400 coins)" : "🎁 Bonus already claimed today") + "</button>" +
+    '<button class="btn-primary" id="bonusBtn"' + (ready ? "" : " disabled") + ">" + (ready ? "🏦 Collect daily allowance (150–400 coins)" : "🏦 Allowance already collected today") + "</button>" +
     '<div class="section-t">Trade gems for coins</div>' +
     '<div class="h-row"><span class="sw" style="display:grid;place-items:center;background:#f2ecff;font-size:17px">◆</span>' +
     '<span><span class="t">1 gem → 250 coins</span><br><span class="s">You have ' + fmt(S.gems) + " gems</span></span>" +
@@ -2310,15 +2442,7 @@ function buildBank() {
     '<p class="hint">Energy refills daily, and by eating or sleeping at home.</p>';
 
   var bb = $("#bonusBtn");
-  if (bb) bb.onclick = function () {
-    rollDay();
-    if (S.daily.bonus) return;
-    var amount = 150 + Math.floor(Math.random() * 251);
-    S.coins += amount; S.daily.bonus = true;
-    updateHud(); save(); sfx("coin");
-    toast("Daily bonus: +" + amount + " coins 🎁");
-    buildBank();
-  };
+  if (bb) bb.onclick = function () { collectAllowance(); buildBank(); };
   var g1 = $("#gem1");
   if (g1) g1.onclick = function () { tradeGems(1, 250); };
   var g5 = $("#gem5");
