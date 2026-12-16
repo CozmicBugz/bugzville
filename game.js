@@ -600,9 +600,18 @@ function rr(x, y, w, h, r) {
   if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h);
 }
 function shadow(x, y, w, a) {
+  /* soft drop shadow (v2.1): radial-gradient falloff instead of a hard
+     ellipse, so sprites and furniture sit on the ground gently */
   if (a === undefined) a = .18;
-  ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = "#000";
-  ctx.beginPath(); ctx.ellipse(x, y, w, w * .32, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(1, .32);
+  var g = ctx.createRadialGradient(0, 0, w * .2, 0, 0, w);
+  g.addColorStop(0, "rgba(12,9,24," + a + ")");
+  g.addColorStop(.7, "rgba(12,9,24," + (a * .45) + ")");
+  g.addColorStop(1, "rgba(12,9,24,0)");
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, w, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
 }
 function ellipse(x, y, rx, ry, color) {
   ctx.fillStyle = color; ctx.beginPath();
@@ -611,8 +620,7 @@ function ellipse(x, y, rx, ry, color) {
 
 function drawAshFlat(x, y, s, t) {
   var sitting = player.action === "sit" && !player.moving;
-  ctx.fillStyle = "rgba(0,0,0,.18)";
-  ctx.beginPath(); ctx.ellipse(x, y + 2, 20 * s, 5 * s, 0, 0, 6.29); ctx.fill();
+  shadow(x, y + 2, 21 * s, .18);
   var wag = Math.sin(t * .012 + ash.walk) * (ash.moving ? .5 : .25);
   ctx.strokeStyle = "#241d1a"; ctx.lineWidth = 4.5 * s; ctx.lineCap = "round";
   ctx.beginPath(); ctx.moveTo(x - 17 * s, y - 14 * s);
@@ -850,6 +858,43 @@ function drawPerson(x, y, s, look, opts) {
    Sheet is 4x5 cells of 32px: rows right/back/front/left/front-idle;
    cols 0-2 walk, col 3 = lying (side rows), sitting (front/back). */
 var ashImg = null, ashImgBad = false;
+/* Ash's red collar (v2.1): a tracked overlay on the LPC dog sprite —
+   the v1.9 pixel-painted collar looked wrong, so the band is drawn at
+   neck anchors measured off the sheet for every row/frame class:
+   side views get a diagonal band behind the jaw, front/back views a
+   horizontal band under the chin / across the neck line, and the
+   front views get his little gold tag. */
+function drawAshCollar(x, y, s, row, col) {
+  var D = 52 * s, u = D / 32;
+  var ox = x - D / 2, oy = y - D + 4 * s;
+  var pts = null, tag = null;
+  if (row === 0 && col < 3) pts = [[20.5, 11], [23, 18.5]];            /* walking right */
+  else if (row === 0) pts = [[18.5, 10], [22, 16.5]];                  /* lying, head right */
+  else if (row === 1 && col < 3) pts = [[10, 15], [22, 15]];           /* walking away */
+  else if (row === 1) pts = [[9, 18], [23, 18]];                       /* sitting, back view */
+  else if (row === 3 && col < 3) pts = [[11.5, 11], [9, 18.5]];        /* walking left */
+  else if (row === 3) pts = [[13.5, 10], [10, 16.5]];                  /* lying, head left */
+  else if (row === 4 && col === 2) { pts = [[11.5, 25.5], [20.5, 25.5]]; tag = [16, 28.5]; } /* sitting front */
+  else { pts = [[12, 21.3], [20, 21.3]]; tag = [16, 24.2]; }           /* front walk + idle */
+  ctx.save();
+  ctx.strokeStyle = "#e5484d"; ctx.lineCap = "round";
+  ctx.lineWidth = 2.7 * u;
+  ctx.beginPath();
+  ctx.moveTo(ox + pts[0][0] * u, oy + pts[0][1] * u);
+  ctx.lineTo(ox + pts[1][0] * u, oy + pts[1][1] * u);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(120,20,28,.55)"; ctx.lineWidth = 1 * u;
+  ctx.beginPath();
+  ctx.moveTo(ox + pts[0][0] * u, oy + (pts[0][1] + 1.6) * u);
+  ctx.lineTo(ox + pts[1][0] * u, oy + (pts[1][1] + 1.6) * u);
+  ctx.stroke();
+  if (tag) {
+    ctx.fillStyle = "#ffc247";
+    ctx.beginPath(); ctx.arc(ox + tag[0] * u, oy + tag[1] * u, 1.6 * u, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(146,97,26,.85)"; ctx.lineWidth = .7 * u; ctx.stroke();
+  }
+  ctx.restore();
+}
 function drawAsh(x, y, s, t) {
   if (!ashImg && !ashImgBad) {
     ashImg = new Image();
@@ -871,12 +916,12 @@ function drawAsh(x, y, s, t) {
     col = ash.moving ? Math.floor(ash.walk * .45) % 3 : 0;
   }
   var D = 52 * s;
-  ctx.fillStyle = "rgba(0,0,0,.18)";
-  ctx.beginPath(); ctx.ellipse(x, y + 2, 20 * s, 5 * s, 0, 0, 6.29); ctx.fill();
+  shadow(x, y + 2, 21 * s, .18);
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(ashImg, col * 32, row * 32, 32, 32, x - D / 2, y - D + 4 * s, D, D);
   ctx.restore();
+  drawAshCollar(x, y, s, row, col);
   ctx.fillStyle = "rgba(255,255,255,.85)";
   ctx.font = "700 " + Math.round(10 * s) + "px Nunito, sans-serif";
   ctx.textAlign = "center";
@@ -1039,6 +1084,22 @@ function drawIsoRoom(t) {
     ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(g.cx, 0); ctx.lineTo(g.cx, g.ty - g.wh - 14); ctx.stroke();
     ellipse(g.cx, g.ty - g.wh - 2, 17, 17, "#e8e4f5");
+    /* sweeping disco beams (v2.1): two spots circle the floor, beams
+       fan down from the ball and pool where they land */
+    for (var bm = 0; bm < 2; bm++) {
+      var ba = t * .00055 + bm * Math.PI;
+      var bsx = g.cx + Math.cos(ba) * g.hw * .58, bsy = g.ty + g.hh + Math.sin(ba) * g.hh * .62;
+      var bhue = (t * .05 + bm * 160) % 360;
+      ctx.fillStyle = "hsla(" + bhue + ",95%,68%,.13)";
+      ctx.beginPath();
+      ctx.moveTo(g.cx, g.ty - g.wh - 2);
+      ctx.lineTo(bsx - 26, bsy); ctx.lineTo(bsx + 26, bsy);
+      ctx.closePath(); ctx.fill();
+      var bpg = ctx.createRadialGradient(bsx, bsy, 2, bsx, bsy, 44);
+      bpg.addColorStop(0, "hsla(" + bhue + ",95%,70%,.30)"); bpg.addColorStop(1, "transparent");
+      ctx.fillStyle = bpg;
+      ctx.beginPath(); ctx.ellipse(bsx, bsy, 44, 16, 0, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.fillStyle = "rgba(138,92,255,.5)";
     for (var sp2 = 0; sp2 < 8; sp2++) ctx.fillRect(g.cx - 14 + (sp2 % 4) * 9, g.ty - g.wh - 14 + ((sp2 / 4) | 0) * 10, 4, 4);
   }
@@ -1304,6 +1365,32 @@ function drawOutdoor(theme, t) {
       ctx.fillText(hs.icon + " " + hs.name, px, hy - 117);
     });
   }
+  /* water shimmer (v2.1): sun glints dancing on the sea + the park pond */
+  if (theme === "beach") {
+    ctx.fillStyle = "#ffffff";
+    for (var gi = 0; gi < 26; gi++) {
+      var gx = ((gi * 173) % 997) / 997 * W;
+      var gy = hz - 42 + ((gi * 61) % 38);
+      var ga = Math.sin(t * .004 + gi * 1.93);
+      if (ga <= .15) continue;
+      ctx.globalAlpha = (ga - .15) * .55;
+      ctx.fillRect(gx, gy, 5 + (gi % 4) * 2.5, 1.7);
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (theme === "park") {
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.6;
+    for (var pi2 = 0; pi2 < 9; pi2++) {
+      var pa = (pi2 * 2.4) % (Math.PI * 2), pr = .25 + ((pi2 * 37) % 60) / 100;
+      var px2 = W * .68 + Math.cos(pa) * W * .115 * pr;
+      var py2 = hz + 92 + Math.sin(pa) * 26 * pr;
+      var pga = Math.sin(t * .0035 + pi2 * 2.2);
+      if (pga <= .1) continue;
+      ctx.globalAlpha = (pga - .1) * .6;
+      ctx.beginPath(); ctx.ellipse(px2, py2, 6 + (pi2 % 3) * 3, 2.2, 0, Math.PI * .15, Math.PI * .85); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
 }
 
 /* --- furniture --- */
@@ -1542,6 +1629,94 @@ function drawSnow(t) {
   ctx.globalAlpha = 1;
 }
 
+/* ---------------- AMBIENT LIFE (v2.1) ----------------
+   Butterflies at the Park, birds crossing outdoor skies, steam over
+   the Café counter. All driven from the existing rAF loop (updates in
+   updateActors, drawing in draw) — no extra timers, tiny budgets. */
+var amb = { birds: [], birdT: 3500, steam: [], steamT: 0 };
+var ambFlies = [
+  { ax: .30, ay: .66, ph: 0.0, col: "#ff8ad8" },
+  { ax: .55, ay: .76, ph: 2.1, col: "#ffd35c" },
+  { ax: .76, ay: .62, ph: 4.2, col: "#8ad8ff" }
+];
+function updateAmbient(dt) {
+  var place = PLACES[S.place];
+  if (place && place.kind === "outdoor") {
+    amb.birdT -= dt;
+    if (amb.birdT <= 0 && amb.birds.length < 2) {
+      amb.birdT = rnd(7000, 15000);
+      var dirn = Math.random() < .5 ? 1 : -1;
+      amb.birds.push({ x: dirn > 0 ? -.06 : 1.06, y: rnd(.07, .20), vx: dirn * rnd(.00006, .00011), ph: rnd(0, 6.28) });
+    }
+  }
+  for (var b = amb.birds.length - 1; b >= 0; b--) {
+    amb.birds[b].x += amb.birds[b].vx * dt;
+    if (amb.birds[b].x < -.1 || amb.birds[b].x > 1.1) amb.birds.splice(b, 1);
+  }
+  /* café steam: wisps rise in screen space from the back counter and
+     from any tables the player has placed in the Café */
+  if (S.place === "cafe") {
+    amb.steamT -= dt;
+    if (amb.steamT <= 0) {
+      amb.steamT = 280;
+      var srcs = [{ x: .34, y: .12 }, { x: .62, y: .12 }];
+      (S.placed.cafe || []).forEach(function (it) { var d = itemDef(it.id); if (d && d.kind === "table") srcs.push({ x: it.x, y: it.y }); });
+      var sp = pick(srcs), spp = posOf(sp);
+      amb.steam.push({ sx: spp.x + rnd(-6, 6), sy: spp.y - 24 * (W / 900), life: 1, seed: rnd(0, 6.28) });
+      if (amb.steam.length > 14) amb.steam.shift();
+    }
+  } else if (amb.steam.length) amb.steam = [];
+  for (var st = amb.steam.length - 1; st >= 0; st--) {
+    var wm = amb.steam[st];
+    wm.life -= dt / 2400;
+    wm.sy -= dt * .022;
+    wm.sx += Math.sin(now() * .002 + wm.seed) * dt * .006;
+    if (wm.life <= 0) amb.steam.splice(st, 1);
+  }
+}
+function drawAmbient(t) {
+  var k = W / 900;
+  ctx.strokeStyle = "rgba(27,20,48,.55)"; ctx.lineCap = "round"; ctx.lineWidth = 2 * k;
+  var birdLoop = (PLACES[S.place] && PLACES[S.place].kind === "outdoor") ? amb.birds.length : 0;
+  for (var b = 0; b < birdLoop; b++) {
+    var bd = amb.birds[b];
+    var bx = bd.x * W, by = bd.y * H + Math.sin(t * .003 + bd.ph) * 3;
+    var flap = Math.sin(t * .012 + bd.ph) * 4.5 * k;
+    ctx.beginPath();
+    ctx.moveTo(bx - 8 * k, by - flap);
+    ctx.quadraticCurveTo(bx - 3 * k, by + 2.5 * k, bx, by);
+    ctx.quadraticCurveTo(bx + 3 * k, by + 2.5 * k, bx + 8 * k, by - flap);
+    ctx.stroke();
+  }
+  if (S.place === "park") {
+    for (var f = 0; f < ambFlies.length; f++) {
+      var fl = ambFlies[f];
+      var fx = (fl.ax + Math.sin(t * .00013 + fl.ph) * .09) * W;
+      var fy = (fl.ay + Math.sin(t * .00009 + fl.ph * 2) * .05) * H + Math.sin(t * .004 + fl.ph) * 5;
+      var fw = .45 + .55 * Math.abs(Math.sin(t * .016 + fl.ph));
+      ctx.save(); ctx.translate(fx, fy);
+      ctx.fillStyle = fl.col;
+      ctx.beginPath(); ctx.ellipse(-3.4 * k * fw, -1 * k, 3.6 * k * fw, 2.6 * k, -.5, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(3.4 * k * fw, -1 * k, 3.6 * k * fw, 2.6 * k, .5, 0, 6.29); ctx.fill();
+      ctx.fillStyle = "rgba(27,20,48,.8)";
+      ctx.beginPath(); ctx.ellipse(0, 0, 1.1 * k, 3 * k, 0, 0, 6.29); ctx.fill();
+      ctx.restore();
+    }
+  }
+  for (var s2 = 0; s2 < amb.steam.length; s2++) {
+    var wm2 = amb.steam[s2];
+    var age2 = 1 - wm2.life;
+    var wa = Math.sin(Math.PI * clamp(age2, 0, 1));
+    ctx.globalAlpha = .13 * wa;
+    ctx.fillStyle = "#aebdd6";
+    ctx.beginPath(); ctx.arc(wm2.sx, wm2.sy, (5 + age2 * 12) * k, 0, 6.29); ctx.fill();
+    ctx.globalAlpha = .26 * wa;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath(); ctx.arc(wm2.sx, wm2.sy, (3.4 + age2 * 8) * k, 0, 6.29); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
 function draw(t) {
   var dt = Math.min(48, t - lastT); lastT = t;
   if (!W || !H) resize();
@@ -1663,6 +1838,8 @@ function draw(t) {
     ctx.beginPath(); ctx.arc(psp2.x, psp2.y, p.size * k, 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
+
+  drawAmbient(t);
 
   if (editMode && editGhost) {
     var gsp = posOf(editGhost);
@@ -1801,6 +1978,7 @@ function updateActors(dt) {
       if (!stillMoving) { n.moving = false; n.walk = 0; if (n.mode !== "sit") n.wait = rnd(1500, 7000); }
     }
   }
+  updateAmbient(dt);
 }
 
 /* Speech bubbles (v1.7): one canvas bubble per character, following
@@ -2240,6 +2418,7 @@ function goTo(place) {
   if (!PLACES[place]) return;
   if (editMode) exitDecorate();
   bubbles = []; emotes = [];
+  amb.birds = []; /* no birds indoors (v2.1) */
   closeCtx();
   fishing = null;
   if (shift && shift.place !== place) { shift = null; npcs.forEach(function (n) { n.pendingOrder = null; }); }
