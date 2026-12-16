@@ -104,7 +104,7 @@ h1,h2,h3,h4{font-family:var(--display);margin:0;line-height:1.2}
 .person:hover{background:#f9f6ff}
 .person .av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-family:var(--display);font-weight:700;color:#fff;font-size:13px;flex:0 0 auto}
 .person .nm{font-weight:900;font-size:12.5px;line-height:1.1;display:block}
-.person .st{font-size:11px;color:var(--ink-3);font-weight:800}
+.person .st{font-size:11px;color:var(--ink-3);font-weight:800;display:block;line-height:1.25}
 .person .go{margin-left:auto;font-size:11px;font-weight:900;color:var(--violet);padding:5px 9px;border-radius:999px;background:#f2ecff}
 .scrim{position:fixed;inset:0;background:rgba(27,20,48,.45);backdrop-filter:blur(3px);z-index:60;opacity:0;pointer-events:none;transition:opacity .22s}
 .scrim.show{opacity:1;pointer-events:auto}

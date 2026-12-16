@@ -151,6 +151,7 @@ function blankSave() {
     player: { name: "You", skin: SKINS[0], hair: HAIRS[0], shirt: SHIRTS[0], hairStyle: "classic", accessory: null },
     coins: 1500, gems: 10, xp: 0, energy: 100, place: "downtown", outfit: "tee",
     owned: [], placed: {}, walls: {}, floors: {}, cars: [], activeCar: null, catchBag: {},
+    friends: {},
     lastDay: today(), daily: { quests: {}, bonus: false },
     stats: { visits: 0, waves: 0, dances: 0, drives: 0, chats: 0, purchases: 0, shifts: 0 },
     flags: {}
@@ -173,6 +174,7 @@ function load() {
     S.daily = Object.assign({ quests: {}, bonus: false }, d.daily || {});
     S.placed = d.placed || {}; S.walls = d.walls || {}; S.floors = d.floors || {};
     S.cars = d.cars || []; S.owned = d.owned || []; S.flags = d.flags || {}; S.catchBag = d.catchBag || {};
+    S.friends = d.friends || {};
     /* shared wallet (v0.6): town and My Rooms use ONE coin purse */
     try {
       var w = JSON.parse(localStorage.getItem("yoworld-wallet") || "null");
@@ -213,6 +215,123 @@ function addXP(n) {
     sfx("level");
   }
   updateHud(); save();
+}
+
+/* ---------------- FRIENDSHIP (v2.2) ----------------
+   Hearts per named NPC, kept in S.friends (name -> points, capped at
+   100) inside the town save. Talking, waving back and gifts raise
+   them; at 30 points an NPC becomes a Friend and may visit your home
+   and leave you a little gift. Gifts come only from things the
+   player actually has: fish in the catch bag and owned decor. */
+var FRIEND_TIERS = [[60, "Best friend"], [30, "Friend"], [10, "Friendly"], [0, "New face"]];
+var NPC_LIKES = {
+  Mia: ["Golden Koi", "wall-art", "balloons"],
+  Leo: ["Big Bass", "neon", "poster"],
+  Asher: ["Bluegill", "cactus"],
+  Nora: ["Sunny Perch", "wall-clock"],
+  Pip: ["Minnow", "cactus", "balloons"],
+  Junie: ["Golden Koi", "poster"],
+  Marco: ["Big Bass", "statue"],
+  Tess: ["Sunny Perch", "wall-art"]
+};
+function friendPts(name) { return (S.friends && S.friends[name]) || 0; }
+function friendTier(name) {
+  var p = friendPts(name);
+  for (var i = 0; i < FRIEND_TIERS.length; i++) if (p >= FRIEND_TIERS[i][0]) return FRIEND_TIERS[i][1];
+  return "New face";
+}
+function friendHearts(name) {
+  var p = friendPts(name);
+  var n = p >= 60 ? 5 : p >= 30 ? 4 : p >= 18 ? 3 : p >= 10 ? 2 : p > 0 ? 1 : 0;
+  return n ? "❤️".repeat(n) : "";
+}
+function addFriend(name, pts) {
+  if (!name) return;
+  S.friends[name] = Math.min(100, friendPts(name) + pts);
+  if (friendPts(name) >= 30 && !S.flags["friend_" + name]) {
+    S.flags["friend_" + name] = 1;
+    toast(name + " is now your Friend! ❤️ Friends sometimes visit your home");
+    chatLine(name, "We're friends now! ❤️ Come by my place sometime — I'll come by yours!");
+  }
+  save(); renderPeople();
+}
+function giftOptions() {
+  var out = [];
+  FISH.forEach(function (f) {
+    var c = S.catchBag[f.n] || 0;
+    if (c > 0) out.push({ key: "fish:" + f.n, label: f.ic + " " + f.n + " ×" + c, fish: f });
+  });
+  S.owned.forEach(function (id) {
+    var d = itemDef(id);
+    if (d && d.cat === "decor") out.push({ key: "item:" + id, label: d.ic + " " + d.n, item: d });
+  });
+  return out;
+}
+function giveGift(n, opt) {
+  var idKey = opt.fish ? opt.fish.n : opt.item.id;
+  var liked = (NPC_LIKES[n.name] || []).indexOf(idKey) >= 0;
+  var boot = opt.fish && opt.fish.n === "Old Boot";
+  if (opt.fish) {
+    S.catchBag[opt.fish.n]--;
+    if (S.catchBag[opt.fish.n] <= 0) delete S.catchBag[opt.fish.n];
+  } else {
+    var oi = S.owned.indexOf(opt.item.id);
+    if (oi >= 0) S.owned.splice(oi, 1);
+    PLACE_ORDER.forEach(function (p) { /* a gifted piece leaves your rooms too */
+      S.placed[p] = (S.placed[p] || []).filter(function (it) { return it.id !== opt.item.id; });
+    });
+  }
+  var pts = boot ? 2 : liked ? 12 : 6;
+  addFriend(n.name, pts);
+  n.action = "wave"; n.actionT = 0;
+  spawnEmote(n, liked ? "❤️" : "🎁");
+  burst(n.x, n.y - .08, liked ? "#ff5c8a" : "#ffc247", 10);
+  if (boot) say(n.name, pick(["…a boot? Thanks, I guess? 🥾", "Wow. A boot. You shouldn't have. 🥾"]), n.x, n.y - .1);
+  else if (liked) say(n.name, pick(["My favourite!! Thank you! ❤️", "You remembered what I like! ❤️", "I love it so much!"]), n.x, n.y - .1);
+  else say(n.name, pick(["For me? Thank you! 🎁", "Aww, thanks! 🎁", "You didn't have to!"]), n.x, n.y - .1);
+  sfx("pop"); save();
+}
+/* A Friend-tier NPC sometimes drops by My Home and leaves a gift */
+var visitorTimer = null;
+function maybeVisitor() {
+  if (visitorTimer) { clearTimeout(visitorTimer); visitorTimer = null; }
+  if (S.flags["visit_" + today()]) return;
+  var friends = Object.keys(S.friends || {}).filter(function (nm) { return friendPts(nm) >= 30; });
+  if (!friends.length || Math.random() > .4) return;
+  var name = pick(friends);
+  if (npcs.some(function (n) { return n.name === name; })) return;
+  var li = NPC_NAMES.indexOf(name); if (li < 0) li = 0;
+  var look = NPC_LOOKS[li % NPC_LOOKS.length];
+  var v = {
+    id: "visitor", name: name,
+    x: .38, y: .8, tx: .38, ty: .8, moving: false, wait: 3000, walk: 0,
+    skin: look.skin, hair: look.hair, shirt: look.shirt,
+    hairStyle: HAIRSTYLES[li % HAIRSTYLES.length].id,
+    action: "wave", actionT: 0, chatT: 45000, visitor: true
+  };
+  npcs.push(v);
+  S.flags["visit_" + today()] = 1;
+  setTimeout(function () {
+    if (S.place !== "home") return;
+    say(name, pick(["Brought you a little something! 🎁", "Thanks for having me over! 🎁", "Your place is so cozy! 🎁"]), v.x, v.y - .1);
+    chatLine(name, "came to visit your home! 🏠");
+  }, 1200);
+  visitorTimer = setTimeout(function () {
+    visitorTimer = null;
+    if (S.place !== "home") return;
+    if (Math.random() < .6) {
+      var amt = 20 + Math.floor(Math.random() * 41);
+      S.coins += amt; updateHud();
+      say(name, "Left you " + amt + " coins by the door! 🎁", v.x, v.y - .1);
+      toast(name + " left you a gift: +" + amt + " coins 🎁");
+    } else {
+      var f = pick(FISH.slice(1, 5));
+      S.catchBag[f.n] = (S.catchBag[f.n] || 0) + 1;
+      say(name, "Left you a " + f.n + " for dinner! " + f.ic, v.x, v.y - .1);
+      toast(name + " left you a gift: " + f.n + " " + f.ic + " (in your catch bag)");
+    }
+    sfx("coin"); save(); renderPeople();
+  }, 7000);
 }
 
 /* ---------------- QUESTS ---------------- */
@@ -2223,6 +2342,13 @@ stage.addEventListener("contextmenu", function (e) {
     var nItems = [];
     if (shift && bn.pendingOrder) nItems.push({ label: "🍽️ Serve order (+8c)", fn: (function (npc) { return function () { talkTo(npc); }; })(bn) });
     nItems.push({ label: "👋 Say hi", fn: (function (npc) { return function () { talkTo(npc); }; })(bn) });
+    nItems.push({ label: "🎁 Give a gift…", fn: (function (npc, mx, my) { return function () {
+      var opts = giftOptions();
+      if (!opts.length) { toast("Nothing to give — catch a fish 🎣 or buy decor in the Shop first"); sfx("error"); return; }
+      openCtx(mx, my, "Gift for " + npc.name, opts.slice(0, 6).map(function (o) {
+        return { label: o.label, fn: function () { giveGift(npc, o); } };
+      }));
+    }; })(bn, e.clientX, e.clientY) });
     nItems.push({ label: "❤️ Send love", fn: (function (npc) { return function () {
       spawnEmote(npc, "❤️"); spawnEmote(player, "❤️");
       npc.action = "wave"; npc.actionT = 0;
@@ -2232,7 +2358,7 @@ stage.addEventListener("contextmenu", function (e) {
     nItems.push({ label: "🎵 Dance together", fn: (function (npc) { return function () {
       dance(); npc.action = "dance"; npc.actionT = 0; spawnEmote(npc, "🎵");
     }; })(bn) });
-    openCtx(e.clientX, e.clientY, bn.name, nItems);
+    openCtx(e.clientX, e.clientY, bn.name + " · " + friendTier(bn.name) + (friendPts(bn.name) ? " · " + friendPts(bn.name) + "❤️" : ""), nItems);
     return;
   }
   var placed = S.placed[S.place] || [];
@@ -2344,6 +2470,7 @@ function talkTo(n) {
   if (shift && n.pendingOrder) { serveOrder(n); return; }
   n.action = "wave"; n.actionT = 0;
   spawnEmote(n, "👋");
+  if (!n.talkCd || now() > n.talkCd) { n.talkCd = now() + 30000; addFriend(n.name, 2); } /* friendship (v2.2) */
   say(n.name, pick(REPLIES), n.x, n.y - .1);
   say(S.player.name, "Hi " + n.name + "!", player.x, player.y - .12);
   addXP(2); S.stats.waves++; qTick("wave5"); sfx("pop");
@@ -2363,6 +2490,7 @@ function wave() {
     setTimeout(function () {
       n.action = "wave"; n.actionT = 0;
       spawnEmote(n, "👋");
+      if (!n.fWaveCd || now() > n.fWaveCd) { n.fWaveCd = now() + 60000; addFriend(n.name, 1); } /* friendship (v2.2) */
       say(n.name, pick(["👋", "hey!", "hi there!", "hello!"]), n.x, n.y - .1);
     }, 260 * (i + 1));
   });
@@ -2446,6 +2574,7 @@ function goTo(place) {
     toast("First visit to " + p.name + "! +8 XP");
   }
   qTick("visit3");
+  if (place === "home") maybeVisitor(); /* a Friend may drop by (v2.2) */
   if (place === "bank") { /* daily allowance hint, once a day (v1.8) */
     rollDay();
     if (!S.daily.bonus && !S.flags["bankHint_" + today()]) {
@@ -2484,9 +2613,13 @@ function renderPeople() {
   var near = npcs.slice(0, 6);
   if (!near.length) { box.innerHTML = '<div class="empty" style="padding:8px">Nobody here right now.</div>'; return; }
   box.innerHTML = near.map(function (n) {
+    var fp = friendPts(n.name);
+    var fline = fp > 0
+      ? friendHearts(n.name) + " " + fp + " · " + friendTier(n.name)
+      : "New face — say hi!";
     return '<button class="person" data-npc="' + n.id + '">' +
       '<span class="av" style="background:' + n.shirt + '">' + esc(n.name[0]) + "</span>" +
-      "<span><span class=\"nm\">" + esc(n.name) + '</span><span class="st">in ' + esc(PLACES[S.place].name) + "</span></span>" +
+      "<span><span class=\"nm\">" + esc(n.name) + '</span><span class="st">in ' + esc(PLACES[S.place].name) + '</span><span class="st">' + fline + "</span></span>" +
       '<span class="go">Say hi</span></button>';
   }).join("");
   $$("[data-npc]", box).forEach(function (el) {
@@ -2754,12 +2887,13 @@ function buildFriends() {
   var body = '<div class="section-t">People in ' + esc(PLACES[S.place].name) + "</div>";
   if (!all.length) body += '<div class="empty"><span class="big">👋</span>Nobody here. Try Downtown, the Park or the Club.</div>';
   else body += all.map(function (n) {
+    var fp = friendPts(n.name);
     return '<div class="h-row">' +
       '<span class="sw" style="display:grid;place-items:center;font-family:Fredoka,sans-serif;font-weight:700;color:#fff;background:' + n.shirt + '">' + esc(n.name[0]) + "</span>" +
-      "<span><span class=\"t\">" + esc(n.name) + '</span><br><span class="s">hanging out nearby</span></span>' +
+      "<span><span class=\"t\">" + esc(n.name) + '</span><br><span class="s">' + (fp > 0 ? friendHearts(n.name) + " " + fp + " · " + friendTier(n.name) : "hanging out nearby") + "</span></span>" +
       '<button class="act" data-hi="' + n.id + '">Say hi</button></div>';
   }).join("");
-  body += '<p class="hint">Saying hi gives +2 XP and counts toward the daily "Say hello" quest.</p>';
+  body += '<p class="hint">Saying hi gives +2 XP and counts toward the daily "Say hello" quest. Talking, waving and gifts build friendship ❤️ — right-click someone to give them a gift. At 30❤️ they become a Friend and may visit your home.</p>';
   $("#sheetBody").innerHTML = body;
   $$("[data-hi]", $("#sheetBody")).forEach(function (b) {
     b.onclick = function () {
