@@ -1,5 +1,5 @@
 /* ============================================================
-   YoVille — game logic. Single file, no build step.
+   BugzVille — game logic. Single file, no build step.
    ============================================================ */
 (function () {
 "use strict";
@@ -695,7 +695,7 @@ function drawOutdoor(theme, t) {
   }
   if (theme === "city") {
     drawBuildings(hz);
-    /* Christmas in YoVille (v0.6): the Downtown tree, lit and twinkling */
+    /* Christmas in BugzVille (v0.6): the Downtown tree, lit and twinkling */
     var tx2 = W * .5, ty2 = hz + 6, tw = 54, th = 118;
     ctx.fillStyle = "#6b4a3a"; ctx.fillRect(tx2 - 6, ty2 - 16, 12, 16);
     for (var tier = 0; tier < 3; tier++) {
@@ -1002,7 +1002,7 @@ function burst(x, y, color, n) {
 }
 
 /* --- main loop --- */
-/* Christmas in YoVille (v0.6): falling snow on outdoor places */
+/* Christmas in BugzVille (v0.6): falling snow on outdoor places */
 var SNOW = [];
 function drawSnow(t) {
   if (!SNOW.length) {
@@ -2159,7 +2159,7 @@ function startGame() {
   updateHud();
   renderQuestMini();
   goTo(S.place);
-  chatLine("Town", "Welcome to YoVille, " + S.player.name + "! Click to walk — and right-click anything (people, buildings, Ash, even yourself) for actions. Try walking into the Café downtown!", true);
+  chatLine("Town", "Welcome to BugzVille, " + S.player.name + "! Click to walk — and right-click anything (people, buildings, Ash, even yourself) for actions. Try walking into the Café downtown!", true);
   chatLine("Town", "Try the Shop for furniture, the Car lot for wheels, and the Bank for your daily bonus.", true);
   if (!loopRunning) { loopRunning = true; lastT = performance.now(); requestAnimationFrame(draw); }
 }

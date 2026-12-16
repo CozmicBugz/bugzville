@@ -1,4 +1,4 @@
-# YoWorld Social Game
+# BugzVille (formerly YoWorld)
 
 A browser-based social room game with an isometric-style room, walkable avatar, NPC, chat panel, furniture shop, room editor, and ambient audio.
 
@@ -17,8 +17,8 @@ Already have it? Just `git pull` — the game is plain HTML/CSS/JS, no build ste
 
 | File | What it is |
 |---|---|
-| `index.html` + `game.js` + `styles.css` | **YoVille town** — the front door: 10 places, walking, cars, shops, quests |
-| `home.html` + `script.js` + `rooms.css` | **YoWorld rooms** — 5 themes, Living/Bedroom/Yard, Mia, Leo, Ash |
+| `index.html` + `game.js` + `styles.css` | **BugzVille town** — the front door: 10 places, walking, cars, shops, quests |
+| `home.html` + `script.js` + `rooms.css` | **BugzVille rooms** — 5 themes, Living/Bedroom/Yard, Mia, Leo, Ash |
 | `main.js` + `preload.js` | Electron desktop shell |
 | `package.json` | App version + the list of files the packaged app ships |
 | `screenshots/` | Verified in-app screenshots |
@@ -48,6 +48,8 @@ v1.1: **Point-and-click world** — the Actions dock buttons are gone; the world
 
 v1.2: **Real houses on the street** — three of the Neighborhood's houses get name plates and working doors: **Your House**, **Mia's House**, and **Leo's House**. Click (or right-click → Go inside) to visit. Mia and Leo are home when you drop by — Mia's place is seeded with a pink sofa, rug, bookshelf, and plant; Leo's with a mint sofa, big TV, table, and lamp — and you can chat with them like any town friend.
 
+v1.4: **Renamed to BugzVille** — Jacob picked a new name (2026-12-15): the game formerly known as YoWorld/YoVille is now **BugzVille** everywhere it shows — window title, town and rooms branding, welcome text, this repo. Internal save keys and the app ID were deliberately left unchanged, so existing saved games carry over untouched.
+
 v1.3: **Two new room themes** — My Rooms grows to seven themes: **🏖️ Beach House** (sandy walls, bright aqua sky, striped beach rug, coral sofa, and a striped beach umbrella) and **🪵 Cozy Cabin** (log-panel walls, night-forest window, plaid rug, brown sofa, and a wood stove with a real flickering fire). Both work in every room, Kitchen fridge included. The theme quest now reads "Visit 5 room themes" since there are more than five to see.
 
 ## Run as an Electron app (desktop)
@@ -57,7 +59,7 @@ npm install
 npm start
 ```
 
-That opens YoWorld in its own 1280×800 desktop window — no browser, no server.
+That opens BugzVille in its own 1280×800 desktop window — no browser, no server.
 Build a distributable with `npm run dist` (Linux AppImage: `npm run dist:linux`, Windows portable: `npm run dist:win`).
 
 ## Run locally (web)
