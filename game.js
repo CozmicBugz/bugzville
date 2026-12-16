@@ -266,6 +266,8 @@ if (window.ResizeObserver) new ResizeObserver(resize).observe(stage);
 window.addEventListener("resize", resize);
 
 var player = { x: .5, y: .78, tx: .5, ty: .78, walk: 0, moving: false, action: null, actionT: 0, speed: .00042 };
+/* Ash (v0.7): the player's black-and-tan dog — follows everywhere */
+var ash = { x: .44, y: .82, walk: 0, moving: false, petAt: 0 };
 var npcs = [], particles = [], speech = null;
 var camZoom = 1, photoMode = false, editMode = false, editGhost = null;
 var lastT = performance.now();
@@ -277,8 +279,10 @@ function makeNPCs(place) {
   for (var i = 0; i < p.n; i++) {
     var look = NPC_LOOKS[(i + place.length) % NPC_LOOKS.length];
     var x = rnd(p.wx[0], p.wx[1]), y = rnd(.46, .84);
+    var npcName = NPC_NAMES[(i + place.length * 3) % NPC_NAMES.length];
+    if (npcName === "Ash") npcName = "Asher"; /* Ash is the player's dog now (v0.7) */
     npcs.push({
-      id: "n" + i, name: NPC_NAMES[(i + place.length * 3) % NPC_NAMES.length],
+      id: "n" + i, name: npcName,
       x: x, y: y, tx: x, ty: y, moving: false, wait: rnd(600, 4000), walk: 0,
       skin: look.skin, hair: look.hair, shirt: look.shirt,
       action: null, actionT: 0, chatT: rnd(8000, 26000)
@@ -299,6 +303,38 @@ function shadow(x, y, w, a) {
 function ellipse(x, y, rx, ry, color) {
   ctx.fillStyle = color; ctx.beginPath();
   ctx.ellipse(x, y, Math.max(.1, rx), Math.max(.1, ry), 0, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawAsh(x, y, s, t) {
+  var sitting = player.action === "sit" && !player.moving;
+  ctx.fillStyle = "rgba(0,0,0,.18)";
+  ctx.beginPath(); ctx.ellipse(x, y + 2, 20 * s, 5 * s, 0, 0, 6.29); ctx.fill();
+  var wag = Math.sin(t * .012 + ash.walk) * (ash.moving ? .5 : .25);
+  ctx.strokeStyle = "#241d1a"; ctx.lineWidth = 4.5 * s; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(x - 17 * s, y - 14 * s);
+  ctx.quadraticCurveTo(x - 26 * s, y - 22 * s + wag * 8 * s, x - 24 * s, y - 30 * s + wag * 10 * s); ctx.stroke();
+  if (sitting) {
+    ellipse(x, y - 12 * s, 13 * s, 13 * s, "#2b2320");
+    ellipse(x + 2 * s, y - 4 * s, 10 * s, 6 * s, "#b07a45");
+  } else {
+    ellipse(x, y - 13 * s, 19 * s, 11 * s, "#2b2320");
+    ellipse(x + 3 * s, y - 9 * s, 13 * s, 6 * s, "#b07a45");
+    ctx.fillStyle = "#241d1a";
+    ctx.fillRect(x - 13 * s, y - 8 * s, 5 * s, 8 * s);
+    ctx.fillRect(x + 9 * s, y - 8 * s, 5 * s, 8 * s);
+  }
+  ellipse(x + 16 * s, y - 24 * s, 10 * s, 9 * s, "#2b2320");
+  ellipse(x + 21 * s, y - 19 * s, 6 * s, 4.5 * s, "#b07a45");
+  ctx.fillStyle = "#171210";
+  ctx.beginPath();
+  ctx.moveTo(x + 9 * s, y - 30 * s); ctx.lineTo(x + 13 * s, y - 38 * s); ctx.lineTo(x + 16 * s, y - 29 * s);
+  ctx.closePath(); ctx.fill();
+  ellipse(x + 18 * s, y - 25 * s, 1.8 * s, 1.8 * s, "#fff");
+  ctx.fillStyle = "#e5484d"; ctx.fillRect(x + 8 * s, y - 18 * s, 12 * s, 3.6 * s);
+  ctx.fillStyle = "rgba(255,255,255,.85)";
+  ctx.font = "700 " + Math.round(10 * s) + "px Nunito, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("Ash", x, y + 14 * s);
 }
 
 function drawPerson(x, y, s, look, opts) {
@@ -788,6 +824,7 @@ function draw(t) {
   var list = [];
   (S.placed[S.place] || []).forEach(function (it) { list.push({ t: "item", y: it.y, it: it }); });
   npcs.forEach(function (n) { list.push({ t: "npc", y: n.y, n: n }); });
+  list.push({ t: "ash", y: ash.y });
   list.push({ t: "player", y: player.y });
   list.sort(function (a, b) { return a.y - b.y; });
 
@@ -801,6 +838,8 @@ function draw(t) {
       ctx.font = "800 " + Math.round(11 * k) + "px Nunito, sans-serif";
       ctx.textAlign = "center"; ctx.fillStyle = "rgba(27,20,48,.55)";
       ctx.fillText(n.name, n.x * W, n.y * H + 12 * k);
+    } else if (o.t === "ash") {
+      drawAsh(ash.x * W, ash.y * H, k * 1.0, t);
     } else {
       var outfit = null;
       for (var oi = 0; oi < OUTFITS.length; oi++) if (OUTFITS[oi].id === S.outfit) outfit = OUTFITS[oi];
@@ -886,6 +925,21 @@ function updateActors(dt) {
     if (Math.random() < .10) sfx("step");
   } else {
     player.moving = false; player.walk = 0;
+  }
+
+  /* Ash (v0.7): trail just behind the player; settle when they stop */
+  var aTx = player.x - .045, aTy = player.y + .022;
+  if (player.action === "sit") { aTx = player.x + .05; aTy = player.y + .018; }
+  var adx = aTx - ash.x, ady = aTy - ash.y;
+  var ad = Math.sqrt(adx * adx + ady * ady);
+  if (ad > .012) {
+    var aStep = Math.min(ad, .00055 * dt);
+    ash.x += adx / ad * aStep;
+    ash.y += ady / ad * aStep;
+    ash.walk += dt * .02;
+    ash.moving = true;
+  } else {
+    ash.moving = false;
   }
 
   var p = PLACES[S.place];
@@ -976,6 +1030,15 @@ stage.addEventListener("pointerdown", function (e) {
     player.tx = clamp(p.x, .05, .95);
     player.ty = clamp(p.y, .43, .95);
     player.action = null; player.actionT = 0;
+    return;
+  }
+
+  /* 0) Ash first — he's a good boy (v0.7) */
+  if (Math.hypot((ash.x - p.x) * W, (ash.y - .02 - p.y) * H) < 54 * k) {
+    say("Ash", "Woof! 🐾", ash.x, ash.y - .12);
+    burst(ash.x, ash.y - .08, "#ff5c8a", 8);
+    sfx("pop");
+    if (now() - ash.petAt > 10000) { ash.petAt = now(); addXP(2); }
     return;
   }
 
@@ -1166,6 +1229,7 @@ function goTo(place) {
   player.x = player.tx = (p.wx[0] + p.wx[1]) / 2;
   player.y = player.ty = .80;
   player.action = null; player.actionT = 0;
+  ash.x = player.x - .05; ash.y = .83; ash.moving = false;
   makeNPCs(place);
   $("#locName").textContent = p.name;
   $$("[data-go]").forEach(function (b) { b.classList.toggle("active", b.dataset.go === place); });

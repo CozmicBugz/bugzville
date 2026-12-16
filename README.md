@@ -36,6 +36,8 @@ v0.5 (merge): Copilot's YoVille town game (`game.js`, 10 places — Downtown, Ho
 
 v0.6: **one shared wallet** — town and My Rooms now spend from the same coin purse (a shared `yoworld-wallet` save both games read on load and write on every save; earn in town, spend in your rooms, and back). Plus **Christmas in YoVille**: falling snow on every outdoor place (not the beach — even YoVille has limits), snow settling on the ground, and a big twinkling Christmas tree in Downtown.
 
+v0.7: **Ash by your side** — Ash the dog is now your companion in town: a black-and-tan dog with a red collar and a wagging tail who trots behind you through every place, settles when you stop, sits beside you when you sit, and comes along when you travel. Click him for a bark, hearts, and +2 XP (petting cooldown 10s). The wandering NPC who used to share his name now goes by Asher.
+
 ## Run as an Electron app (desktop)
 
 ```sh
