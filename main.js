@@ -1,5 +1,9 @@
-const { app, BrowserWindow, Menu } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain } = require("electron");
 const path = require("path");
+
+/* the renderer reads the live app version through the preload (v2.8.1:
+   version labels in the UI come from here, never a hard-coded string) */
+ipcMain.on("bz:version", (e) => { e.returnValue = app.getVersion(); });
 
 function createWindow() {
   const win = new BrowserWindow({

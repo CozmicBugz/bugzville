@@ -16,6 +16,7 @@
     <div class="creator-preview"><canvas id="previewCanvas" width="200" height="260" aria-label="Your avatar preview"></canvas></div>
     <div class="creator-form">
       <h1>Welcome to BugzVille</h1>
+      <p class="version-line" data-ver-full></p>
       <p class="sub">Make your character, then walk around town.</p>
       <div class="field"><label for="nameInput">Your name</label><input id="nameInput" maxlength="14" placeholder="Jamie" autocomplete="off" /></div>
       <div class="field"><label>Skin</label><div class="swatches" id="skinRow"></div></div>
@@ -33,7 +34,7 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark">B</div>
-      <div><div class="brand-name">BugzVille</div><div class="brand-tag">whole little town</div></div>
+      <div><div class="brand-name">BugzVille</div><div class="brand-tag">whole little town<span data-ver></span></div></div>
     </div>
     <div class="spacer"></div>
     <button class="pill" id="coinPill" title="Coins"><span class="ic coin-ic">$</span><span id="coinCount">0</span></button>

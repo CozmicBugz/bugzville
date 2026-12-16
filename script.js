@@ -1531,5 +1531,14 @@ function roomsCapture() {
 window.__bzRoomsPhoto = { capture: roomsCapture };
 $("#photoSaveButton").addEventListener("click", roomsCapture);
 
+/* version label (v2.8.1): the LIVE app version via the Electron
+   preload (app.getVersion() in main), package.json fallback in a
+   plain browser — never a hard-coded string. */
+(function fillVersionLabels() {
+  const apply = (ver) => { if (ver) $$("[data-ver]").forEach((el) => { el.textContent = " · v" + ver; }); };
+  if (window.yoworldApp && window.yoworldApp.version) apply(window.yoworldApp.version);
+  else fetch("package.json").then((r) => r.json()).then((j) => apply(j.version)).catch(() => {});
+})();
+
 initRoomSprites();
 applyTownSky();

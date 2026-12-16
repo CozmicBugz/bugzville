@@ -2766,7 +2766,7 @@ function updateActors(dt) {
     var dur = player.action === "wave" ? 1400 : player.action === "dance" ? 4000 : Infinity;
     if (player.actionT > dur) { player.action = null; player.actionT = 0; }
   }
-  player.moving = stepActor(player, dt, player.speed, .013);
+  if (!updateKeyboardMove(dt)) player.moving = stepActor(player, dt, player.speed, .013);
   /* distance-based footsteps on the local surface (v2.3) */
   if (lastPX >= 0) {
     stepAcc += Math.hypot(player.x - lastPX, player.y - lastPY);
@@ -3156,25 +3156,92 @@ document.addEventListener("pointerdown", function (e) {
 });
 document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeCtx(); });
 
-/* keyboard walking: arrows / WASD nudge your character */
-document.addEventListener("keydown", function (e) {
-  if (!S.started || editMode) return;
-  var tag = (e.target && e.target.tagName) || "";
-  if (tag === "INPUT" || tag === "TEXTAREA") return;
-  var step = e.shiftKey ? .06 : .025;
-  var moved = true;
-  var nx = player.tx, ny = player.ty;
-  if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") nx -= step;
-  else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") nx += step;
-  else if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") ny -= step;
-  else if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") ny += step;
-  else moved = false;
-  if (moved) {
-    e.preventDefault();
-    setPlayerTarget(nx, ny);
-    if (!loopRunning) { loopRunning = true; lastT = performance.now(); requestAnimationFrame(draw); }
+/* keyboard walking (v2.8.1): WASD / arrows are HELD-key velocity
+   movement in SCREEN directions. The old code nudged the click-to-move
+   target once per keydown event, so movement was gated by the OS key-
+   repeat rate (press, ~500ms stall, then lurch) and every nudge re-ran
+   the pathfinder — the "delayed" feel. And the nudges were in world
+   (u,v) axes, which the iso projection rotates 45° on screen, so in
+   iso rooms every key went the wrong way. Now keydown/keyup maintain
+   a held-set (repeat events ignored) and updateActors integrates a
+   continuous velocity each frame, converting the screen direction to
+   world direction through the inverse iso projection in iso rooms. */
+var heldDirs = { up: false, down: false, left: false, right: false };
+var keyShift = false;
+var KEY_DIRS = { KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right" };
+function keyEventDir(e) {
+  var dir = KEY_DIRS[e.code];
+  if (!dir && e.key && e.key.length === 1) {
+    var k = e.key.toLowerCase();
+    if (k === "w") dir = "up"; else if (k === "s") dir = "down";
+    else if (k === "a") dir = "left"; else if (k === "d") dir = "right";
   }
+  return dir;
+}
+function typingTarget(e) {
+  var tag = (e.target && e.target.tagName) || "";
+  return tag === "INPUT" || tag === "TEXTAREA" || !!(e.target && e.target.isContentEditable);
+}
+document.addEventListener("keydown", function (e) {
+  keyShift = !!e.shiftKey;
+  var dir = keyEventDir(e);
+  if (!dir) return;
+  if (!S.started || editMode || typingTarget(e)) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  heldDirs[dir] = true;
+  if (!loopRunning) { loopRunning = true; lastT = performance.now(); requestAnimationFrame(draw); }
 });
+document.addEventListener("keyup", function (e) {
+  keyShift = !!e.shiftKey;
+  var dir = keyEventDir(e);
+  if (dir) heldDirs[dir] = false;
+});
+window.addEventListener("blur", function () {
+  heldDirs.up = heldDirs.down = heldDirs.left = heldDirs.right = false;
+  keyShift = false;
+});
+/* one frame of keyboard movement; returns true while any movement key
+   is held (keyboard control overrides the click-to-move path) */
+function updateKeyboardMove(dt) {
+  if (editMode) return false;
+  var sx = (heldDirs.right ? 1 : 0) - (heldDirs.left ? 1 : 0);
+  var sy = (heldDirs.down ? 1 : 0) - (heldDirs.up ? 1 : 0);
+  if (!sx && !sy) return false;
+  var sl = Math.sqrt(sx * sx + sy * sy); sx /= sl; sy /= sl;
+  /* screen direction -> world direction (inverse iso projection) */
+  var wdx, wdy;
+  if (isIso()) {
+    var a = sx, b = sy * 2; /* isoToScreen: dx=(du-dv)*hw, dy=(du+dv)*hh with hh=hw/2 */
+    wdx = (a + b) / 2; wdy = (b - a) / 2;
+  } else { wdx = sx; wdy = sy; }
+  var wl = Math.sqrt(wdx * wdx + wdy * wdy); wdx /= wl; wdy /= wl;
+  /* taking the keys cancels the click-path, fishing and any pose —
+     exactly what a fresh ground click does */
+  player.path = null;
+  fishing = null;
+  if (player.action) { player.action = null; player.actionT = 0; }
+  var step = player.speed * (keyShift ? 1.6 : 1) * dt;
+  var ox = player.x, oy = player.y;
+  var nx = player.x + wdx * step, ny = player.y + wdy * step;
+  if (isIso()) {
+    /* axis-separated collision: slide along furniture, don't stick */
+    if (!blockedAt(nx, player.y)) player.x = nx;
+    if (!blockedAt(player.x, ny)) player.y = ny;
+    player.x = clamp(player.x, .05, .95); player.y = clamp(player.y, .05, .95);
+  } else {
+    var minY = (PLACES[S.place] && PLACES[S.place].kind === "indoor") ? .45 : .44;
+    player.x = clamp(nx, .05, .95);
+    player.y = clamp(ny, minY, .95);
+  }
+  player.tx = player.x; player.ty = player.y;
+  player.moving = Math.hypot(player.x - ox, player.y - oy) > .00001;
+  if (player.moving) {
+    player.walk += dt * .013;
+    player.face = Math.abs(sx) > Math.abs(sy) ? (sx > 0 ? "right" : "left") : (sy > 0 ? "down" : "up");
+  }
+  return true;
+}
 
 /* ---------------- TOAST ---------------- */
 function toast(msg) {
@@ -4133,6 +4200,19 @@ $("#startBtn").onclick = function () {
 };
 
 /* ---------------- BOOT ---------------- */
+/* version labels (v2.8.1): always the LIVE app version — from the
+   Electron preload (app.getVersion() in main), falling back to
+   package.json when running in a plain browser. Never hard-coded. */
+function fillVersionLabels() {
+  var apply = function (ver) {
+    if (!ver) return;
+    $$("[data-ver]").forEach(function (el) { el.textContent = " · v" + ver; });
+    $$("[data-ver-full]").forEach(function (el) { el.textContent = "BugzVille v" + ver; });
+  };
+  if (window.yoworldApp && window.yoworldApp.version) apply(window.yoworldApp.version);
+  else if (window.fetch) fetch("package.json").then(function (r) { return r.json(); }).then(function (j) { apply(j.version); }).catch(function () {});
+}
+fillVersionLabels();
 lpcPreload();
 function startGame() {
   $("#app").hidden = false;
