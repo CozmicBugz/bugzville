@@ -318,6 +318,90 @@ function sellCatch() {
   say(S.player.name, "Sold my catch! +" + total + " coins", player.x, player.y - .12);
   save();
 }
+function petAsh() {
+  say("Ash", "Woof! 🐾", ash.x, ash.y - .12);
+  burst(ash.x, ash.y - .08, "#ff5c8a", 8);
+  sfx("pop");
+  if (now() - ash.petAt > 10000) { ash.petAt = now(); addXP(2); }
+}
+
+/* Buildings (v1.1): enterable storefronts on the Downtown street */
+var BUILDINGS = [
+  { place: "cafe",   x: .15, icon: "☕", name: "Café",   color: "#a4713f" },
+  { place: "market", x: .38, icon: "🛒", name: "Market", color: "#3f7fbf" },
+  { place: "bank",   x: .62, icon: "🏦", name: "Bank",   color: "#5d6b82" },
+  { place: "club",   x: .85, icon: "🪩", name: "Club",   color: "#7757c9" }
+];
+function buildingAt(p) {
+  if (S.place !== "downtown") return null;
+  var hz = H * .42 + 20;
+  var top = (hz - 128) / H, bot = (hz + 10) / H;
+  if (p.y < top || p.y > bot) return null;
+  for (var i = 0; i < BUILDINGS.length; i++) {
+    if (Math.abs(p.x - BUILDINGS[i].x) < .085) return BUILDINGS[i];
+  }
+  return null;
+}
+function drawBuildings(hz) {
+  if (S.place !== "downtown") return;
+  BUILDINGS.forEach(function (b) {
+    var cx = b.x * W, bw = 104, bh = 118, top = hz - bh + 8;
+    ctx.fillStyle = "rgba(0,0,0,.20)";
+    ctx.beginPath(); ctx.ellipse(cx, hz + 8, bw * .58, 7, 0, 0, 6.29); ctx.fill();
+    rr(cx - bw / 2, top, bw, bh, 8); ctx.fillStyle = "#2e3350"; ctx.fill();
+    rr(cx - bw / 2, top, bw, bh, 8); ctx.strokeStyle = "rgba(255,255,255,.14)"; ctx.lineWidth = 1.5; ctx.stroke();
+    rr(cx - bw / 2 - 4, top - 24, bw + 8, 26, 7); ctx.fillStyle = b.color; ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.font = "800 13px Nunito, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(b.icon + " " + b.name, cx, top - 6);
+    ctx.fillStyle = "#ffd98a";
+    ctx.fillRect(cx - bw / 2 + 12, top + 14, 22, 20);
+    ctx.fillRect(cx + bw / 2 - 34, top + 14, 22, 20);
+    rr(cx - 13, hz - 38, 26, 46, 5); ctx.fillStyle = "#171a2e"; ctx.fill();
+    ctx.fillStyle = "#ffd166"; ctx.beginPath(); ctx.arc(cx + 7, hz - 15, 2.4, 0, 6.29); ctx.fill();
+  });
+}
+
+/* Right-click menus (v1.1): the world is the interface now */
+var ctxEl = null;
+function closeCtx() { if (ctxEl) { ctxEl.remove(); ctxEl = null; } }
+function openCtx(clientX, clientY, title, items) {
+  closeCtx();
+  if (!items.length) return;
+  var wrap = stage.parentElement;
+  var wr = wrap.getBoundingClientRect();
+  ctxEl = document.createElement("div");
+  ctxEl.className = "ctxmenu";
+  var html = title ? '<div class="ctx-head">' + esc(title) + "</div>" : "";
+  items.forEach(function (it, i) {
+    html += '<button data-ctx="' + i + '">' + it.label + "</button>";
+  });
+  ctxEl.innerHTML = html;
+  wrap.appendChild(ctxEl);
+  var x = clientX - wr.left, y = clientY - wr.top;
+  x = Math.min(x, wr.width - 190); y = Math.min(y, wr.height - 40 - items.length * 38);
+  ctxEl.style.left = Math.max(4, x) + "px";
+  ctxEl.style.top = Math.max(4, y) + "px";
+  items.forEach(function (it, i) {
+    ctxEl.querySelector('[data-ctx="' + i + '"]').onclick = function () { closeCtx(); it.fn(); };
+  });
+}
+function selfItems(p) {
+  var items = [
+    { label: "🚶 Walk here", fn: function () { fishing = null; player.tx = clamp(p.x, .05, .95); player.ty = clamp(p.y, .44, .95); player.action = null; player.actionT = 0; } },
+    { label: "👋 Wave", fn: wave },
+    { label: "💃 Dance", fn: dance },
+    { label: "🪑 Sit", fn: sitAction },
+    { label: "😴 Sleep", fn: sleepButton }
+  ];
+  if (S.place === "beach" || S.place === "park") items.push({ label: "🎣 Fish", fn: startFishing });
+  if (S.place === "market") items.push({ label: "🐟 Sell catch", fn: sellCatch });
+  if (S.place === "cafe" || S.place === "market") items.push({ label: "💼 Work a shift", fn: startShift });
+  var car = null;
+  for (var i = 0; i < S.cars.length; i++) if (S.cars[i].id === S.activeCar) car = S.cars[i];
+  if (car && car.park && car.park[S.place]) items.push({ label: "🔑 Drive", fn: drive });
+  return items;
+}
+
 /* Jobs (v1.0): work a 30-second shift at the Café or the Market */
 var shift = null;
 var ORDERS = {
@@ -560,6 +644,7 @@ function drawOutdoor(theme, t) {
     }
   }
   if (theme === "city") {
+    drawBuildings(hz);
     /* Christmas in YoVille (v0.6): the Downtown tree, lit and twinkling */
     var tx2 = W * .5, ty2 = hz + 6, tw = 54, th = 118;
     ctx.fillStyle = "#6b4a3a"; ctx.fillRect(tx2 - 6, ty2 - 16, 12, 16);
@@ -1165,10 +1250,7 @@ stage.addEventListener("pointerdown", function (e) {
 
   /* 0) Ash first — he's a good boy (v0.7) */
   if (Math.hypot((ash.x - p.x) * W, (ash.y - .02 - p.y) * H) < 54 * k) {
-    say("Ash", "Woof! 🐾", ash.x, ash.y - .12);
-    burst(ash.x, ash.y - .08, "#ff5c8a", 8);
-    sfx("pop");
-    if (now() - ash.petAt > 10000) { ash.petAt = now(); addXP(2); }
+    petAsh();
     return;
   }
 
@@ -1196,6 +1278,10 @@ stage.addEventListener("pointerdown", function (e) {
     if (cp && Math.hypot((cp.x - p.x) * W, (cp.y - .03 - p.y) * H) < 52 * k) { drive(); return; }
   }
 
+  /* 2.5) buildings: click a Downtown storefront to walk in (v1.1) */
+  var bld = buildingAt(p);
+  if (bld) { goTo(bld.place); toast("Welcome to the " + bld.name + "! " + bld.icon); return; }
+
   /* 3) walk */
   fishing = null;
   var indoor = PLACES[S.place].kind === "indoor";
@@ -1204,6 +1290,55 @@ stage.addEventListener("pointerdown", function (e) {
   player.action = null; player.actionT = 0;
   sfx("click");
 });
+
+/* right-click menus (v1.1): actions live on the world, not on buttons */
+stage.addEventListener("contextmenu", function (e) {
+  e.preventDefault();
+  if (!S.started || editMode) return;
+  var p = stagePos(e);
+  var k = W / 900;
+  var b = buildingAt(p);
+  if (b) {
+    openCtx(e.clientX, e.clientY, b.icon + " " + b.name, [
+      { label: "🚪 Go inside", fn: function () { goTo(b.place); toast("Welcome to the " + b.name + "! " + b.icon); } }
+    ]);
+    return;
+  }
+  if (Math.hypot((ash.x - p.x) * W, (ash.y - .02 - p.y) * H) < 54 * k) {
+    openCtx(e.clientX, e.clientY, "🐶 Ash", [{ label: "🐾 Pet Ash", fn: petAsh }]);
+    return;
+  }
+  var bn = null, bd = Infinity;
+  for (var n = 0; n < npcs.length; n++) {
+    var d = Math.hypot((npcs[n].x - p.x) * W, (npcs[n].y - .03 - p.y) * H);
+    if (d < 40 * k && d < bd) { bn = npcs[n]; bd = d; }
+  }
+  if (bn) {
+    var nItems = [];
+    if (shift && bn.pendingOrder) nItems.push({ label: "🍽️ Serve order (+8c)", fn: (function (npc) { return function () { talkTo(npc); }; })(bn) });
+    nItems.push({ label: "👋 Say hi", fn: (function (npc) { return function () { talkTo(npc); }; })(bn) });
+    openCtx(e.clientX, e.clientY, bn.name, nItems);
+    return;
+  }
+  var placed = S.placed[S.place] || [];
+  var obj = null, od = Infinity;
+  for (var j = 0; j < placed.length; j++) {
+    var dd = Math.hypot((placed[j].x - p.x) * W, (placed[j].y - .02 - p.y) * H);
+    if (dd < 44 * k && dd < od) { obj = placed[j]; od = dd; }
+  }
+  if (obj) {
+    var def = itemDef(obj.id);
+    openCtx(e.clientX, e.clientY, def ? def.n : "Item", [
+      { label: "✨ Use", fn: (function (o) { return function () { interactWith(o); }; })(obj) }
+    ]);
+    return;
+  }
+  openCtx(e.clientX, e.clientY, S.player.name, selfItems(p));
+});
+document.addEventListener("pointerdown", function (e) {
+  if (ctxEl && !ctxEl.contains(e.target)) closeCtx();
+});
+document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeCtx(); });
 
 /* keyboard walking: arrows / WASD nudge your character */
 document.addEventListener("keydown", function (e) {
@@ -1356,6 +1491,7 @@ function drive() {
 /* ---------------- NAV ---------------- */
 function goTo(place) {
   if (!PLACES[place]) return;
+  closeCtx();
   fishing = null;
   if (shift && shift.place !== place) { shift = null; npcs.forEach(function (n) { n.pendingOrder = null; }); }
   S.place = place;
@@ -1855,14 +1991,8 @@ $("#coinPill").onclick = function () { openSheet("bank"); };
 $("#gemPill").onclick = function () { openSheet("bank"); };
 $("#profileBtn").onclick = function () { openSheet("profile"); };
 $("#btnWaveAll").onclick = function () { wave(); };
-$("#actWave").onclick = function () { wave(); };
-$("#actDance").onclick = function () { dance(); };
-$("#actSit").onclick = function () { sitAction(); };
-$("#actSleep").onclick = function () { sleepButton(); };
-$("#actDrive").onclick = function () { drive(); };
-$("#actFish").onclick = function () { startFishing(); };
-$("#actSell").onclick = function () { sellCatch(); };
-$("#actWork").onclick = function () { startShift(); };
+/* v1.1: the old Actions dock buttons are gone — every action now lives
+   in the right-click menus (see the contextmenu handler above). */
 
 $("#soundBtn").onclick = function () {
   sfxOn = !sfxOn;
@@ -1971,7 +2101,7 @@ function startGame() {
   updateHud();
   renderQuestMini();
   goTo(S.place);
-  chatLine("Town", "Welcome to YoVille, " + S.player.name + "! Click the ground to walk, click people to say hi.", true);
+  chatLine("Town", "Welcome to YoVille, " + S.player.name + "! Click to walk — and right-click anything (people, buildings, Ash, even yourself) for actions. Try walking into the Café downtown!", true);
   chatLine("Town", "Try the Shop for furniture, the Car lot for wheels, and the Bank for your daily bonus.", true);
   if (!loopRunning) { loopRunning = true; lastT = performance.now(); requestAnimationFrame(draw); }
 }

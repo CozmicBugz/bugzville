@@ -44,6 +44,8 @@ v0.9: **The Kitchen** — My Rooms gains a fourth room with a tile floor: a frid
 
 v1.0: **Jobs** — a 💼 Work action in the town dock. At the Café or the Market, start a 30-second shift: customers get an order marker (☕ at the Café, 🧺 at the Market) and call out their order; tap them to serve (+8 coins, +2 XP each) before the order expires (9s). When the shift ends you're paid 25 coins plus 5 per serve (+6 XP). Leaving the place quits the shift; each workplace has a 2-minute cooldown before the next shift there.
 
+v1.1: **Point-and-click world** — the Actions dock buttons are gone; the world is the interface now, Club Penguin style. **Right-click anything** for a menu: people (Say hi / Serve order), Ash (Pet), placed furniture (Use), buildings (Go inside), or yourself/the ground (Walk here, Wave, Dance, Sit, Sleep, plus Fish at the Beach/Park, Sell catch at the Market, Work a shift at the Café/Market, Drive when your car is here). Downtown gains four real **storefront buildings** — Café, Market, Bank, Club — with signs, lit windows, and doors: click one (or right-click → Go inside) to walk in. Left-click walking/talking/interacting still works exactly as before.
+
 ## Run as an Electron app (desktop)
 
 ```sh

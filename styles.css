@@ -177,3 +177,9 @@ h1,h2,h3,h4{font-family:var(--display);margin:0;line-height:1.2}
 .profile-hero .big{width:68px;height:68px;border-radius:22px;display:grid;place-items:center;font-family:var(--display);font-weight:700;color:#fff;font-size:26px;box-shadow:var(--sh-2)}
 .energy{height:8px;border-radius:99px;background:#e9e1fa;overflow:hidden;margin-top:6px}
 .energy>i{display:block;height:100%;background:linear-gradient(90deg,var(--mint),#7de3c0)}
+
+/* v1.1: right-click context menus */
+.ctxmenu{position:absolute;z-index:60;min-width:178px;background:#fff;border-radius:15px;box-shadow:0 14px 38px rgba(27,20,48,.30);padding:6px;border:1px solid #eee7fb}
+.ctxmenu .ctx-head{font-family:var(--display);font-weight:700;font-size:13px;color:var(--ink);padding:7px 10px 5px}
+.ctxmenu button{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;padding:9px 10px;border-radius:10px;font:inherit;font-size:13.5px;font-weight:700;color:var(--ink);cursor:pointer;text-align:left}
+.ctxmenu button:hover{background:#f3efff}
