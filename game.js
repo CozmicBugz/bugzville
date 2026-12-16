@@ -93,9 +93,30 @@ var ITEMS = [
   { id: "car-suv",     n: "Trail SUV",       cat: "car", price: 3800, ic: "🚙", car: { body: "#3ecfa0", roof: "#d6f6ec", spd: 1.25, seats: 5 }, desc: "Room for the whole crew." },
   { id: "car-truck",   n: "Pickup Truck",    cat: "car", price: 3100, ic: "🛻", car: { body: "#ff8a4c", roof: "#ffe0cc", spd: 1.1,  seats: 3 }, desc: "Hauls furniture for free." },
   { id: "car-sport",   n: "Violet Sport",    cat: "car", price: 6200, ic: "🏎️", car: { body: "#8a5cff", roof: "#e4dbff", spd: 1.75, seats: 2 }, desc: "Fast. Loud. Yours." },
-  { id: "car-gold",    n: "Gold Cruiser",    cat: "car", price: 9500, ic: "🚘", car: { body: "#ffc247", roof: "#fff0c2", spd: 1.9,  seats: 2 }, desc: "Everyone waves at this one." }
+  { id: "car-gold",    n: "Gold Cruiser",    cat: "car", price: 9500, ic: "🚘", car: { body: "#ffc247", roof: "#fff0c2", spd: 1.9,  seats: 2 }, desc: "Everyone waves at this one." },
+  { id: "acc-cap",     n: "Bug Cap",         cat: "style", price: 150, ic: "🧢", acc: "🧢", desc: "Sporty. Very BugzVille." },
+  { id: "acc-bow",     n: "Hair Bow",        cat: "style", price: 120, ic: "🎀", acc: "🎀", desc: "Cute on any hairstyle." },
+  { id: "acc-shades",  n: "Sun Shades",      cat: "style", price: 220, ic: "🕶️", acc: "🕶️", desc: "Instant cool." },
+  { id: "acc-phones",  n: "Headphones",      cat: "style", price: 320, ic: "🎧", acc: "🎧", desc: "For club nights." },
+  { id: "acc-star",    n: "Star Shades",     cat: "style", price: 400, ic: "⭐", acc: "⭐", desc: "You ARE the star." },
+  { id: "acc-crown",   n: "Gold Crown",      cat: "style", price: 800, ic: "👑", acc: "👑", desc: "Royalty of the Ville." }
 ];
 function itemDef(id) { for (var i = 0; i < ITEMS.length; i++) if (ITEMS[i].id === id) return ITEMS[i]; return null; }
+
+/* Hair styles + accessories (v1.7) */
+var HAIRSTYLES = [
+  { id: "classic",  n: "Classic" },
+  { id: "long",     n: "Long" },
+  { id: "ponytail", n: "Ponytail" },
+  { id: "bun",      n: "Top Bun" },
+  { id: "mohawk",   n: "Mohawk" },
+  { id: "bald",     n: "Bald" }
+];
+function accYOffset(id) {
+  if (id === "acc-shades" || id === "acc-star") return -33;
+  if (id === "acc-phones") return -37;
+  return -46;
+}
 
 var OUTFITS = [
   { id: "tee",    n: "Tee & Jeans",  ic: "👕", c: "#3a3357" },
@@ -127,7 +148,7 @@ var SAVE_KEY = "yoville-save-v1";
 function blankSave() {
   return {
     v: 1, started: false,
-    player: { name: "You", skin: SKINS[0], hair: HAIRS[0], shirt: SHIRTS[0] },
+    player: { name: "You", skin: SKINS[0], hair: HAIRS[0], shirt: SHIRTS[0], hairStyle: "classic", accessory: null },
     coins: 1500, gems: 10, xp: 0, energy: 100, place: "downtown", outfit: "tee",
     owned: [], placed: {}, walls: {}, floors: {}, cars: [], activeCar: null, catchBag: {},
     lastDay: today(), daily: { quests: {}, bonus: false },
@@ -322,6 +343,7 @@ function sellCatch() {
 }
 function petAsh() {
   say("Ash", "Woof! 🐾", ash.x, ash.y - .12);
+  spawnEmote(ash, "❤️");
   burst(ash.x, ash.y - .08, "#ff5c8a", 8);
   sfx("pop");
   if (now() - ash.petAt > 10000) { ash.petAt = now(); addXP(2); }
@@ -427,6 +449,8 @@ function selfItems(p) {
     { label: "🚶 Walk here", fn: function () { fishing = null; setPlayerTarget(p.x, p.y); } },
     { label: "👋 Wave", fn: wave },
     { label: "💃 Dance", fn: dance },
+    { label: "❤️ Love", fn: function () { spawnEmote(player, "❤️"); burst(player.x, player.y - .1, "#ff5c8a", 10); sfx("pop"); } },
+    { label: "😄 Laugh", fn: function () { spawnEmote(player, "😄"); say(S.player.name, pick(["haha!", "😂", "lol!", "that's too funny"]), player.x, player.y - .12); } },
     { label: "🪑 Sit", fn: sitAction },
     { label: "😴 Sleep", fn: sleepButton }
   ];
@@ -491,7 +515,7 @@ function drawFishing(t) {
   ellipse(bx, by, 5, 5, "#e5484d");
   ellipse(bx, by - 2.5, 5, 2.6, "#ffffff");
 }
-var npcs = [], particles = [], speech = null;
+var npcs = [], particles = [], bubbles = [], emotes = [];
 var camZoom = 1, photoMode = false, editMode = false, editGhost = null;
 var editSel = null, dragItem = null, dragMoved = false;
 var lastT = performance.now();
@@ -509,6 +533,7 @@ function makeNPCs(place) {
       id: "resident", name: res.name,
       x: .5, y: .62, tx: .5, ty: .62, moving: false, wait: 2000, walk: 0,
       skin: res.look.skin, hair: res.look.hair, shirt: res.look.shirt,
+      hairStyle: place === "mia" ? "long" : "classic",
       action: null, actionT: 0, chatT: 6000
     });
     return;
@@ -522,6 +547,7 @@ function makeNPCs(place) {
       id: "n" + i, name: npcName,
       x: x, y: y, tx: x, ty: y, moving: false, wait: rnd(600, 4000), walk: 0,
       skin: look.skin, hair: look.hair, shirt: look.shirt,
+      hairStyle: HAIRSTYLES[(i + place.length) % HAIRSTYLES.length].id,
       action: null, actionT: 0, chatT: rnd(8000, 26000)
     });
   }
@@ -604,9 +630,17 @@ function drawPerson(x, y, s, look, opts) {
   ctx.save(); ctx.translate(-8 * s, -28 * s); ctx.rotate(armA); rr(-2.6 * s, 0, 4.6 * s, 12 * s, 2.2 * s); ctx.fill(); ctx.restore();
   ctx.save(); ctx.translate(8 * s, -28 * s); ctx.rotate(-armA * .6); rr(-2 * s, 0, 4.6 * s, 12 * s, 2.2 * s); ctx.fill(); ctx.restore();
   ellipse(0, -37 * s, 8.2 * s, 8.6 * s, skin);
+  /* hair styles (v1.7) */
+  var hs = opts.hairStyle || "classic";
   ctx.fillStyle = hair;
-  ctx.beginPath(); ctx.arc(0, -39 * s, 8.6 * s, Math.PI * 1.04, Math.PI * 1.96); ctx.fill();
-  rr(-8.6 * s, -39.5 * s, 17.2 * s, 5 * s, 3 * s); ctx.fill();
+  if (hs !== "bald") {
+    ctx.beginPath(); ctx.arc(0, -39 * s, 8.6 * s, Math.PI * 1.04, Math.PI * 1.96); ctx.fill();
+    rr(-8.6 * s, -39.5 * s, 17.2 * s, 5 * s, 3 * s); ctx.fill();
+  }
+  if (hs === "long") { ellipse(-8.4 * s, -30 * s, 2.9 * s, 9 * s, hair); ellipse(8.4 * s, -30 * s, 2.9 * s, 9 * s, hair); }
+  if (hs === "ponytail") { ctx.save(); ctx.translate(8.6 * s, -40 * s); ctx.rotate(.5); ellipse(0, 6 * s, 2.8 * s, 7.5 * s, hair); ctx.restore(); }
+  if (hs === "bun") ellipse(0, -48.6 * s, 4.3 * s, 4.3 * s, hair);
+  if (hs === "mohawk") { ctx.fillStyle = hair; rr(-2.3 * s, -53 * s, 4.6 * s, 11 * s, 2.2 * s); ctx.fill(); }
   if (style === "pjs" || style === "dress") { ellipse(-8 * s, -34 * s, 2.6 * s, 5 * s, hair); ellipse(8 * s, -34 * s, 2.6 * s, 5 * s, hair); }
   ellipse(-2.8 * s, -37 * s, .95 * s, 1.25 * s, "#2b2233");
   ellipse(2.8 * s, -37 * s, .95 * s, 1.25 * s, "#2b2233");
@@ -616,6 +650,12 @@ function drawPerson(x, y, s, look, opts) {
   ellipse(-5.2 * s, -34 * s, 1.7 * s, 1.1 * s, "#ff7a9c");
   ellipse(5.2 * s, -34 * s, 1.7 * s, 1.1 * s, "#ff7a9c");
   ctx.globalAlpha = 1;
+  /* accessory (v1.7): cap/crown/bow sit on top, shades over the eyes, headphones over the ears */
+  if (opts.accessory) {
+    ctx.font = Math.round((opts.accSize || 15) * s) + "px serif";
+    ctx.textAlign = "center";
+    ctx.fillText(opts.accessory, 0, (opts.accY !== undefined ? opts.accY : -46) * s);
+  }
   ctx.restore();
 }
 
@@ -1308,7 +1348,7 @@ function draw(t) {
       }
     } else if (o.t === "npc") {
       var n = o.n;
-      drawPerson(o.sp.x, o.sp.y, k * 1.05, n, { walk: n.walk, action: n.action, actionT: n.actionT });
+      drawPerson(o.sp.x, o.sp.y, k * 1.05, n, { walk: n.walk, action: n.action, actionT: n.actionT, hairStyle: n.hairStyle });
       if (n.pendingOrder) {
         ctx.font = Math.round(17 * k) + "px serif";
         ctx.textAlign = "center";
@@ -1322,9 +1362,11 @@ function draw(t) {
     } else {
       var outfit = null;
       for (var oi = 0; oi < OUTFITS.length; oi++) if (OUTFITS[oi].id === S.outfit) outfit = OUTFITS[oi];
+      var accDef = S.player.accessory ? itemDef(S.player.accessory) : null;
       drawPerson(o.sp.x, o.sp.y, k * 1.15,
         { skin: S.player.skin, hair: S.player.hair, shirt: S.player.shirt },
-        { style: S.outfit, shirt: outfit ? outfit.c : S.player.shirt, walk: player.walk, action: player.action, actionT: player.actionT });
+        { style: S.outfit, shirt: outfit ? outfit.c : S.player.shirt, walk: player.walk, action: player.action, actionT: player.actionT,
+          hairStyle: S.player.hairStyle, accessory: accDef ? accDef.acc : null, accY: accDef ? accYOffset(accDef.id) : -46, accSize: accDef && accDef.id === "acc-phones" ? 18 : 15 });
       ctx.font = "900 " + Math.round(11.5 * k) + "px Nunito, sans-serif";
       ctx.textAlign = "center"; ctx.fillStyle = "rgba(27,20,48,.78)";
       ctx.fillText(S.player.name, o.sp.x, o.sp.y + 12 * k);
@@ -1371,9 +1413,10 @@ function draw(t) {
 
   if (place.kind === "outdoor" && place.theme !== "beach") drawSnow(t);
   drawFishing(t);
+  drawBubbles(t);
+  drawEmotes(t);
   updateParticles(dt);
   updateActors(dt);
-  updateSpeech();
   requestAnimationFrame(draw);
 }
 
@@ -1461,27 +1504,79 @@ function updateActors(dt) {
   }
 }
 
-function updateSpeech() {
-  var el = $("#speechBox");
-  if (speech && now() < speech.until) {
-    if (!el) {
-      el = document.createElement("div");
-      el.className = "speech"; el.id = "speechBox";
-      stage.parentElement.appendChild(el);
+/* Speech bubbles (v1.7): one canvas bubble per character, following
+   them as they walk. say() resolves the speaker to a live character
+   reference so the bubble tracks them. */
+function say(who, text, x, y) {
+  var ref = null;
+  if (who === S.player.name) ref = player;
+  else if (who === "Ash") ref = ash;
+  else { for (var i = 0; i < npcs.length; i++) if (npcs[i].name === who) { ref = npcs[i]; break; } }
+  bubbles.push({ who: who, text: text, x: x, y: y, ref: ref, until: now() + 4200 });
+  if (bubbles.length > 6) bubbles.shift();
+}
+function drawBubbles(t) {
+  var k = W / 900;
+  var fontPx = Math.max(10, Math.round(11.5 * k));
+  ctx.font = "700 " + fontPx + "px Nunito, sans-serif";
+  var stack = {};
+  for (var i = bubbles.length - 1; i >= 0; i--) {
+    var b = bubbles[i];
+    if (now() > b.until) { bubbles.splice(i, 1); continue; }
+    var anchor = b.ref ? posOf(b.ref) : posOf(b);
+    var skey = b.ref || b.who;
+    var si = stack[skey] || 0; stack[skey] = si + 1;
+    var maxW = 148 * k, words = String(b.text).split(" "), lines = [], line = "";
+    for (var w = 0; w < words.length; w++) {
+      var test = line ? line + " " + words[w] : words[w];
+      if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = words[w]; }
+      else line = test;
     }
-    el.innerHTML = '<span class="who">' + esc(speech.who) + "</span>" + esc(speech.text);
-    var sp = posOf(speech);
-    el.style.left = (clamp(sp.x / W, .12, .88) * 100) + "%";
-    el.style.top = (clamp(sp.y / H, .14, .9) * 100) + "%";
-    el.style.opacity = "1";
-  } else if (el) {
-    el.style.opacity = "0";
-    speech = null;
-    setTimeout(function () { var e = $("#speechBox"); if (e) e.remove(); }, 220);
+    if (line) lines.push(line);
+    if (lines.length > 3) { lines = lines.slice(0, 3); lines[2] = lines[2].slice(0, 18) + "…"; }
+    var tw = 0;
+    lines.forEach(function (L) { tw = Math.max(tw, ctx.measureText(L).width); });
+    var bw = tw + 18 * k, bh = lines.length * (fontPx + 3) + 11 * k;
+    var bx = clamp(anchor.x, bw / 2 + 6, W - bw / 2 - 6);
+    var by = anchor.y - 64 * k - bh - si * (bh + 5);
+    if (by < 4) by = 4;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, clamp((b.until - now()) / 350, 0, 1) + .15);
+    ctx.shadowColor = "rgba(27,20,48,.18)"; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
+    ctx.fillStyle = "#ffffff";
+    rr(bx - bw / 2, by, bw, bh, 9 * k); ctx.fill();
+    ctx.shadowColor = "transparent"; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    var tailX = clamp(anchor.x, bx - bw / 2 + 12, bx + bw / 2 - 12);
+    ctx.beginPath();
+    ctx.moveTo(tailX - 5 * k, by + bh - 1); ctx.lineTo(tailX + 5 * k, by + bh - 1); ctx.lineTo(anchor.x, by + bh + 7 * k);
+    ctx.closePath(); ctx.fillStyle = "#ffffff"; ctx.fill();
+    ctx.fillStyle = "#1b1430"; ctx.textAlign = "center";
+    for (var li = 0; li < lines.length; li++) {
+      ctx.fillText(lines[li], bx, by + 8 * k + fontPx + li * (fontPx + 3));
+    }
+    ctx.restore();
   }
 }
-function say(who, text, x, y) {
-  speech = { who: who, text: text, x: x, y: y, until: now() + 4200 };
+/* Floating emotes (v1.7): 👋 ❤️ 🎵 😄 rise and fade above a character */
+function spawnEmote(ref, emoji) {
+  if (!ref) return;
+  emotes.push({ ref: ref, emoji: emoji, t0: now() });
+  if (emotes.length > 24) emotes.shift();
+}
+function drawEmotes(t) {
+  var k = W / 900;
+  for (var i = emotes.length - 1; i >= 0; i--) {
+    var em = emotes[i];
+    var age = (now() - em.t0) / 1700;
+    if (age >= 1) { emotes.splice(i, 1); continue; }
+    var p = posOf(em.ref);
+    ctx.save();
+    ctx.globalAlpha = age < .7 ? 1 : 1 - (age - .7) / .3;
+    ctx.font = Math.round((19 + Math.sin(age * Math.PI) * 5) * k) + "px serif";
+    ctx.textAlign = "center";
+    ctx.fillText(em.emoji, p.x + Math.sin(age * 5 + em.t0) * 4 * k, p.y - 66 * k - age * 40 * k);
+    ctx.restore();
+  }
 }
 
 /* ---------------- CLICKING ---------------- */
@@ -1633,7 +1728,10 @@ stage.addEventListener("contextmenu", function (e) {
     return;
   }
   if (distPx(ash, px) < 54 * k + 14) {
-    openCtx(e.clientX, e.clientY, "🐶 Ash", [{ label: "🐾 Pet Ash", fn: petAsh }]);
+    openCtx(e.clientX, e.clientY, "🐶 Ash", [
+      { label: "🐾 Pet Ash", fn: petAsh },
+      { label: "❤️ Love", fn: function () { spawnEmote(ash, "❤️"); petAsh(); } }
+    ]);
     return;
   }
   var bn = null, bd = Infinity;
@@ -1645,6 +1743,15 @@ stage.addEventListener("contextmenu", function (e) {
     var nItems = [];
     if (shift && bn.pendingOrder) nItems.push({ label: "🍽️ Serve order (+8c)", fn: (function (npc) { return function () { talkTo(npc); }; })(bn) });
     nItems.push({ label: "👋 Say hi", fn: (function (npc) { return function () { talkTo(npc); }; })(bn) });
+    nItems.push({ label: "❤️ Send love", fn: (function (npc) { return function () {
+      spawnEmote(npc, "❤️"); spawnEmote(player, "❤️");
+      npc.action = "wave"; npc.actionT = 0;
+      say(npc.name, pick(["aww ❤️", "❤️❤️", "you're sweet!", "right back at you!"]), npc.x, npc.y - .1);
+      sfx("pop");
+    }; })(bn) });
+    nItems.push({ label: "🎵 Dance together", fn: (function (npc) { return function () {
+      dance(); npc.action = "dance"; npc.actionT = 0; spawnEmote(npc, "🎵");
+    }; })(bn) });
     openCtx(e.clientX, e.clientY, bn.name, nItems);
     return;
   }
@@ -1756,6 +1863,7 @@ function work() {
 function talkTo(n) {
   if (shift && n.pendingOrder) { serveOrder(n); return; }
   n.action = "wave"; n.actionT = 0;
+  spawnEmote(n, "👋");
   say(n.name, pick(REPLIES), n.x, n.y - .1);
   say(S.player.name, "Hi " + n.name + "!", player.x, player.y - .12);
   addXP(2); S.stats.waves++; qTick("wave5"); sfx("pop");
@@ -1764,10 +1872,12 @@ function talkTo(n) {
 function wave() {
   player.action = "wave"; player.actionT = 0;
   S.stats.waves++; qTick("wave5");
+  spawnEmote(player, "👋");
   say(S.player.name, pick(["Hey everyone! 👋", "Hi hi!", "Hello town!", "👋👋"]), player.x, player.y - .12);
   npcs.slice(0, 3).forEach(function (n, i) {
     setTimeout(function () {
       n.action = "wave"; n.actionT = 0;
+      spawnEmote(n, "👋");
       say(n.name, pick(["👋", "hey!", "hi there!", "hello!"]), n.x, n.y - .1);
     }, 260 * (i + 1));
   });
@@ -1776,9 +1886,10 @@ function wave() {
 function dance() {
   player.action = "dance"; player.actionT = 0;
   S.stats.dances++; qTick("dance1");
+  spawnEmote(player, "🎵");
   say(S.player.name, pick(["🕺", "💃", "Feeling the beat!", "Dance party!"]), player.x, player.y - .12);
   npcs.slice(0, 2).forEach(function (n, i) {
-    setTimeout(function () { n.action = "dance"; n.actionT = 0; }, 300 * i);
+    setTimeout(function () { n.action = "dance"; n.actionT = 0; spawnEmote(n, "🎵"); }, 300 * i);
   });
   addXP(4); sfx("coin");
 }
@@ -1821,6 +1932,7 @@ function drive() {
 function goTo(place) {
   if (!PLACES[place]) return;
   if (editMode) exitDecorate();
+  bubbles = []; emotes = [];
   closeCtx();
   fishing = null;
   if (shift && shift.place !== place) { shift = null; npcs.forEach(function (n) { n.pendingOrder = null; }); }
@@ -1918,6 +2030,7 @@ $("#chatForm").addEventListener("submit", function (e) {
       chatLine(n.name, r);
       say(n.name, r, n.x, n.y - .1);
       n.action = "wave"; n.actionT = 0;
+      spawnEmote(n, "👋");
     }, 900 + i * 1500);
   });
 });
@@ -1927,7 +2040,7 @@ var sheet = $("#sheet"), scrim = $("#scrim");
 var sheetKind = null;
 
 var SHEET_META = {
-  shop: ["Shop", "Furniture, decor, wallpaper & floors"],
+  shop: ["Shop", "Furniture, decor, wallpaper, floors & style"],
   dealer: ["Car lot", "Buy a car, then park it anywhere"],
   closet: ["Closet", "Change your look"],
   map: ["Town map", "Walk anywhere"],
@@ -2002,7 +2115,7 @@ function wireBuy() {
 function buildShop(cat) {
   var tabs = $("#sheetTabs");
   tabs.hidden = false;
-  tabs.innerHTML = [["furniture", "Furniture"], ["decor", "Decor"], ["wall", "Wallpaper"], ["floor", "Floors"]]
+  tabs.innerHTML = [["furniture", "Furniture"], ["decor", "Decor"], ["wall", "Wallpaper"], ["floor", "Floors"], ["style", "Style"]]
     .map(function (x) { return '<button data-cat="' + x[0] + '" class="' + (x[0] === cat ? "on" : "") + '">' + x[1] + "</button>"; })
     .join("");
   $$("[data-cat]", tabs).forEach(function (b) { b.onclick = function () { buildShop(b.dataset.cat); }; });
@@ -2066,6 +2179,19 @@ function renderGarage() {
 }
 
 function buildCloset() {
+  var accOwned = ITEMS.filter(function (i) { return i.cat === "style" && S.owned.indexOf(i.id) >= 0; });
+  var accHtml = accOwned.length
+    ? '<div class="grid">' +
+      '<div class="item ' + (!S.player.accessory ? "owned" : "") + '">' +
+        '<div class="thumb">🚫</div><div class="nm">No accessory</div>' +
+        '<div class="row"><button class="buy" data-acc="" style="margin-left:0;width:100%">' + (!S.player.accessory ? "Wearing" : "Wear") + "</button></div></div>" +
+      accOwned.map(function (i) {
+        return '<div class="item ' + (S.player.accessory === i.id ? "owned" : "") + '">' +
+          '<div class="thumb">' + i.ic + "</div>" +
+          '<div class="nm">' + esc(i.n) + "</div>" +
+          '<div class="row"><button class="buy" data-acc="' + i.id + '" style="margin-left:0;width:100%">' + (S.player.accessory === i.id ? "Wearing" : "Wear") + "</button></div></div>";
+      }).join("") + "</div>"
+    : '<p class="hint">No accessories yet — buy caps, bows, shades and more in the Shop, under the <b>Style</b> tab.</p>';
   $("#sheetBody").innerHTML =
     '<div class="section-t">Outfits</div><div class="grid">' + OUTFITS.map(function (o) {
       return '<div class="item ' + (S.outfit === o.id ? "owned" : "") + '">' +
@@ -2073,10 +2199,26 @@ function buildCloset() {
         '<div class="nm">' + esc(o.n) + "</div>" +
         '<div class="row"><button class="buy" data-outfit="' + o.id + '" style="margin-left:0;width:100%">' + (S.outfit === o.id ? "Wearing" : "Wear") + "</button></div></div>";
     }).join("") + "</div>" +
+    '<div class="section-t">Hair style</div><div class="chips-row" id="hsPick"></div>' +
+    '<div class="section-t">Accessories</div>' + accHtml +
     '<div class="section-t">Hair colour</div><div class="swatches" id="hairPick"></div>' +
     '<div class="section-t">Skin tone</div><div class="swatches" id="skinPick"></div>' +
     '<div class="section-t">Name</div><div class="field"><input id="nameEdit" maxlength="14" value="' + esc(S.player.name) + '" /></div>' +
     '<button class="btn-ghost" id="saveName" style="margin-top:8px">Save name</button>';
+  $("#hsPick").innerHTML = HAIRSTYLES.map(function (h) {
+    return '<button data-hs="' + h.id + '" class="' + (S.player.hairStyle === h.id ? "on" : "") + '">' + esc(h.n) + "</button>";
+  }).join("");
+  $("#hsPick").onclick = function (e) {
+    var b = e.target.closest("[data-hs]"); if (!b) return;
+    S.player.hairStyle = b.dataset.hs; save(); buildCloset(); sfx("click");
+  };
+  $$("[data-acc]", $("#sheetBody")).forEach(function (b) {
+    b.onclick = function () {
+      S.player.accessory = b.dataset.acc || null;
+      save(); buildCloset(); sfx("click");
+      toast(S.player.accessory ? "Accessory on ✨" : "Accessory off");
+    };
+  });
   $("#hairPick").innerHTML = HAIRS.map(function (h) {
     return '<button data-hair="' + h + '" style="background:' + h + '" class="' + (S.player.hair === h ? "on" : "") + '" aria-label="hair colour"></button>';
   }).join("");
@@ -2420,7 +2562,7 @@ document.addEventListener("keydown", function (e) {
 });
 
 /* ---------------- CHARACTER CREATOR ---------------- */
-var draft = { name: "", skin: SKINS[0], hair: HAIRS[0], shirt: SHIRTS[0], style: "tee" };
+var draft = { name: "", skin: SKINS[0], hair: HAIRS[0], shirt: SHIRTS[0], style: "tee", hairStyle: "classic" };
 function previewAvatar() {
   var c = $("#previewCanvas");
   if (!c) return;
@@ -2434,7 +2576,7 @@ function previewAvatar() {
   g.addColorStop(0, "#f3ecff"); g.addColorStop(1, "#ffe4ef");
   pc.fillStyle = g; pc.fillRect(0, 0, c.width, c.height);
   pc.save(); pc.translate(0, 40);
-  drawPerson(100, 210, 3.0, { skin: draft.skin, hair: draft.hair, shirt: draft.shirt }, { style: draft.style, shirt: OUTFITS.filter(function (o) { return o.id === draft.style; })[0] ? OUTFITS.filter(function (o) { return o.id === draft.style; })[0].c : draft.shirt });
+  drawPerson(100, 210, 3.0, { skin: draft.skin, hair: draft.hair, shirt: draft.shirt }, { style: draft.style, hairStyle: draft.hairStyle, shirt: OUTFITS.filter(function (o) { return o.id === draft.style; })[0] ? OUTFITS.filter(function (o) { return o.id === draft.style; })[0].c : draft.shirt });
   pc.restore();
   ctx = old;
 }
@@ -2470,12 +2612,28 @@ function styleRow() {
     };
   });
 }
+function hairStyleRow() {
+  var host = $("#hairStyleRow");
+  if (!host) return;
+  host.innerHTML = HAIRSTYLES.map(function (h) {
+    return '<button data-hs="' + h.id + '" class="' + (draft.hairStyle === h.id ? "on" : "") + '">' + esc(h.n) + "</button>";
+  }).join("");
+  $$("button", host).forEach(function (b) {
+    b.onclick = function () {
+      draft.hairStyle = b.dataset.hs;
+      $$("button", host).forEach(function (x) { x.classList.remove("on"); });
+      b.classList.add("on");
+      previewAvatar();
+    };
+  });
+}
 function showCreator() {
   $("#creator").classList.remove("hide");
   swatchRow("#skinRow", SKINS, "skin", "skin");
   swatchRow("#hairRow", HAIRS, "hair", "hair");
   swatchRow("#shirtRow", SHIRTS, "shirt", "shirt");
   styleRow();
+  hairStyleRow();
   previewAvatar();
 }
 $("#nameInput").addEventListener("input", function () { draft.name = this.value; });
@@ -2484,6 +2642,7 @@ $("#startBtn").onclick = function () {
   S.player.name = name;
   S.player.skin = draft.skin;
   S.player.hair = draft.hair;
+  S.player.hairStyle = draft.hairStyle;
   S.player.shirt = draft.shirt;
   S.outfit = draft.style;
   S.started = true;
