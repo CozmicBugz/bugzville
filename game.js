@@ -4213,6 +4213,21 @@ function fillVersionLabels() {
   else if (window.fetch) fetch("package.json").then(function (r) { return r.json(); }).then(function (j) { apply(j.version); }).catch(function () {});
 }
 fillVersionLabels();
+/* auto-update notice (v2.9.0): main checks the GitHub Releases feed
+   and downloads in the background; when a build is ready, offer the
+   restart here. The incoming version is named in the banner. */
+if (window.yoworldApp && window.yoworldApp.onUpdate) {
+  window.yoworldApp.onUpdate(function (u) {
+    if (!u) return;
+    if (u.state === "available") toast("⬆️ Update v" + u.version + " downloading…");
+    else if (u.state === "downloaded") {
+      var b = $("#updateBanner"), t = $("#updateText");
+      if (b && t) { t.textContent = "⬆️ v" + u.version + " is ready — "; b.hidden = false; }
+    }
+  });
+  var ubBtn = $("#updateBtn");
+  if (ubBtn) ubBtn.onclick = function () { if (window.yoworldApp.installUpdate) window.yoworldApp.installUpdate(); };
+}
 lpcPreload();
 function startGame() {
   $("#app").hidden = false;

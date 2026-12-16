@@ -10,4 +10,8 @@ contextBridge.exposeInMainWorld("yoworldApp", {
   platform: process.platform,
   isElectron: true,
   version: appVersion,
+  /* auto-update (v2.9.0): main forwards updater events; the game
+     shows the banner and calls installUpdate from its button */
+  onUpdate: (cb) => { try { ipcRenderer.on("bz:update", (e, payload) => cb(payload)); } catch (e) {} },
+  installUpdate: () => { try { ipcRenderer.send("bz:installUpdate"); } catch (e) {} },
 });

@@ -1540,5 +1540,19 @@ $("#photoSaveButton").addEventListener("click", roomsCapture);
   else fetch("package.json").then((r) => r.json()).then((j) => apply(j.version)).catch(() => {});
 })();
 
+/* auto-update notice (v2.9.0): same banner as the town page */
+if (window.yoworldApp && window.yoworldApp.onUpdate) {
+  window.yoworldApp.onUpdate((u) => {
+    if (!u) return;
+    if (u.state === "available") showToast("⬆️ Update v" + u.version + " downloading…");
+    else if (u.state === "downloaded") {
+      const b = $("#updateBanner"), t = $("#updateText");
+      if (b && t) { t.textContent = "⬆️ v" + u.version + " is ready — "; b.hidden = false; }
+    }
+  });
+  const ubBtn = $("#updateBtn");
+  if (ubBtn) ubBtn.addEventListener("click", () => { if (window.yoworldApp.installUpdate) window.yoworldApp.installUpdate(); });
+}
+
 initRoomSprites();
 applyTownSky();

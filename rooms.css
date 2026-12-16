@@ -37,6 +37,10 @@ button { cursor: pointer; }
 }
 .brand-name { font: 700 23px "Fredoka", sans-serif; line-height: 20px; letter-spacing: -.5px; }
 .brand-tagline { margin-top: 4px; color: #9b9dab; font-size: 9px; font-weight: 800; letter-spacing: 1.1px; text-transform: uppercase; }
+#updateBanner { position: fixed; top: 66px; left: 50%; transform: translateX(-50%); z-index: 400; display: flex; align-items: center; gap: 8px; background: linear-gradient(135deg, #7757c9, #8a5cff); color: #fff; font-weight: 900; font-size: 13px; padding: 9px 10px 9px 16px; border-radius: 999px; box-shadow: 0 10px 26px rgba(80,50,180,.35); }
+#updateBanner[hidden] { display: none; }
+#updateBanner button { background: #fff; color: #6a3df0; border: 0; border-radius: 999px; font: inherit; font-size: 12.5px; padding: 6px 12px; cursor: pointer; }
+#updateBanner button:hover { background: #f1eaff; }
 .top-actions { display: flex; align-items: center; gap: 8px; }
 .currency {
   height: 38px; min-width: 112px; display: flex; align-items: center; gap: 8px;
