@@ -189,6 +189,7 @@
 
               <div class="avatar" id="avatar" style="--x: 56%; --y: 66%">
                 <div class="shadow"></div>
+                <canvas class="lpc-sprite" id="spriteJake" width="64" height="64" aria-hidden="true"></canvas>
                 <div class="body">
                   <div class="neck"></div>
                   <div class="shirt"></div>
@@ -206,12 +207,14 @@
 
               <button class="coin-star" id="coinStar" type="button" aria-label="Collect a star coin">★</button>
               <div class="pet" id="pet" role="button" aria-label="Pet Ash" title="Ash">
+                <canvas class="lpc-sprite pet-sprite" id="spriteAsh" width="32" height="32" aria-hidden="true"></canvas>
                 <div class="pet-tail"></div><div class="pet-body"></div>
                 <div class="pet-head"><div class="pet-ear"></div><div class="pet-eye"></div><div class="pet-nose"></div></div>
                 <span class="pet-tag">Ash</span>
               </div>
               <button class="npc leo" id="npcLeo" type="button" aria-label="Talk to Leo">
                 <div class="npc-shadow"></div>
+                <canvas class="lpc-sprite" id="spriteLeo" width="64" height="64" aria-hidden="true"></canvas>
                 <div class="npc-body">
                   <div class="npc-head"><div class="npc-hair leo-hair"></div><div class="npc-eye left"></div><div class="npc-eye right"></div><div class="npc-smile"></div></div>
                   <div class="npc-dress leo-shirt"></div><div class="npc-arm left"></div><div class="npc-arm right"></div>
@@ -220,6 +223,7 @@
               </button>
               <button class="npc" id="npc" type="button" aria-label="Talk to Mia">
                 <div class="npc-shadow"></div>
+                <canvas class="lpc-sprite" id="spriteMia" width="64" height="64" aria-hidden="true"></canvas>
                 <div class="npc-body">
                   <div class="npc-head"><div class="npc-hair"></div><div class="npc-eye left"></div><div class="npc-eye right"></div><div class="npc-smile"></div></div>
                   <div class="npc-dress"></div><div class="npc-arm left"></div><div class="npc-arm right"></div>

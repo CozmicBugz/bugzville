@@ -130,6 +130,7 @@ room.addEventListener("click", (event) => {
   const x = ((event.clientX - rect.left) / rect.width) * 100;
   const y = ((event.clientY - rect.top) / rect.height) * 100;
   if (y > 34 && y < 88) {
+    jakeWalkTo(Math.max(10, Math.min(86, x))); /* v2.0: LPC walk cycle + facing */
     avatar.style.setProperty("--x", `${Math.max(10, Math.min(86, x))}%`);
     avatar.style.setProperty("--y", `${Math.max(48, Math.min(78, y))}%`);
     avatar.classList.add("walking");
@@ -209,6 +210,7 @@ $$(".nav-item").forEach((item) => {
       avatar.classList.remove(`outfit-${outfit}`);
       outfit = (outfit + 1) % OUTFITS.length;
       if (outfit) avatar.classList.add(`outfit-${outfit}`);
+      applyJakeOutfit(); /* v2.0: swap Jake's LPC shirt to match */
       persist();
       showToast(`Outfit: ${OUTFITS[outfit]}`);
     }
@@ -504,3 +506,140 @@ $("#profileButton").addEventListener("click", () => showToast(`Jake · Level ${l
 
 renderDecor();
 renderDecorChips();
+
+/* ===== v2.0: LPC pixel sprites in My Rooms (same art as town, v1.9) =====
+   Layers composite in town's lpcLayers order into a cached 576x320 sheet
+   (rows up/left/down/right, 9 walk frames of 64px). The old CSS figure
+   stays visible until every layer for that character loads; only then
+   does the host get .sprited. A failed sheet = CSS figure, never nobody. */
+const LPC_SKINS = ["#f6d3b3", "#eec2a0", "#d9a172", "#b87b4c", "#8d5a33", "#f2dcc9", "#c98f63"];
+const LPC_HAIRS = ["#2b1b13", "#5b3a1e", "#a0602a", "#d9a441", "#e8d6b0", "#b5452b", "#7a4bd6", "#ff6fa5"];
+const LPC_HS = { classic: "plain", long: "long", ponytail: "ponytail", bun: "bun", mohawk: "mohawk", bald: "bald" };
+/* rooms OUTFITS -> nearest town garment colour (c-index):
+   Everyday (white) c7, Sunny Yellow c3, Galaxy Purple c1, Forest Green c2 */
+const JAKE_GARMENT = [7, 3, 1, 2];
+const lpcSheetCache = {};
+
+function lpcLayerNames(g, skinI, hairI, hs, torso, legs) {
+  const names = [];
+  if (hs === "ponytail") names.push(`hair_ponybg_h${hairI}.png`);
+  names.push(`body_${g}_s${skinI}.png`);
+  if (legs) names.push(`${legs}.png`);
+  names.push(`shoes_${g}.png`);
+  names.push(`${torso}.png`);
+  names.push(`head_${g}_s${skinI}.png`);
+  if (hs === "ponytail") names.push(`hair_ponyfg_h${hairI}.png`);
+  else if (hs !== "bald") names.push(`hair_${hs}_h${hairI}.png`);
+  return names;
+}
+function lpcLoadSheet(names) {
+  const key = names.join("|");
+  if (!lpcSheetCache[key]) {
+    lpcSheetCache[key] = Promise.all(names.map((name) => new Promise((resolve, reject) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => reject(new Error(name));
+      im.src = `assets/lpc/${name}`;
+    }))).then((imgs) => {
+      const cv = document.createElement("canvas");
+      cv.width = 576; cv.height = 320;
+      const c2 = cv.getContext("2d");
+      imgs.forEach((im) => c2.drawImage(im, 0, 0));
+      return cv;
+    }).catch(() => null); /* any layer missing -> CSS fallback */
+  }
+  return lpcSheetCache[key];
+}
+function lpcDrawFrame(canvas, sheet, row, col) {
+  const c2 = canvas.getContext("2d");
+  c2.imageSmoothingEnabled = false;
+  c2.clearRect(0, 0, canvas.width, canvas.height);
+  c2.drawImage(sheet, col * 64, row * 64, 64, 64, 0, 0, 64, 64);
+}
+function lpcMount(host, canvas, sheet, row) {
+  if (!host || !canvas || !sheet) return false;
+  lpcDrawFrame(canvas, sheet, row, 0);
+  host.classList.add("sprited");
+  return true;
+}
+
+/* Jake: skin/hair/style from the town save when there is one, shirt from
+   the rooms outfit state. */
+function jakeLook() {
+  let skinI = 0, hairI = 0, hs = "plain";
+  try {
+    const town = JSON.parse(localStorage.getItem("yoville-save-v1") || "null");
+    const p = town && town.player;
+    if (p) {
+      const si = LPC_SKINS.indexOf(p.skin); if (si >= 0) skinI = si;
+      const hi = LPC_HAIRS.indexOf(p.hair); if (hi >= 0) hairI = hi;
+      if (LPC_HS[p.hairStyle]) hs = LPC_HS[p.hairStyle];
+    }
+  } catch {}
+  return { skinI, hairI, hs };
+}
+const jakeSprite = { sheet: null, row: 2, col: 0, timer: null, stopTimer: null };
+function jakeSheetFor(outfitIndex) {
+  const look = jakeLook();
+  const gi = JAKE_GARMENT[outfitIndex] ?? JAKE_GARMENT[0];
+  return lpcLoadSheet(lpcLayerNames("m", look.skinI, look.hairI, look.hs,
+    `torso_tshirt_m_c${gi}`, "legs_pants_m_p0"));
+}
+function applyJakeOutfit() {
+  jakeSheetFor(outfit).then((sheet) => {
+    if (!sheet) return; /* keep previous sprite / CSS figure */
+    jakeSprite.sheet = sheet;
+    const canvas = $("#spriteJake");
+    if (canvas) {
+      lpcDrawFrame(canvas, sheet, jakeSprite.row, jakeSprite.col);
+      avatar.classList.add("sprited");
+    }
+  });
+}
+function jakeWalkTo(targetX) {
+  if (!jakeSprite.sheet) return;
+  const canvas = $("#spriteJake");
+  if (!canvas) return;
+  const currentX = parseFloat(avatar.style.getPropertyValue("--x")) || 56;
+  const dx = targetX - currentX;
+  jakeSprite.row = dx < -1 ? 1 : dx > 1 ? 3 : 2; /* left / right / down */
+  clearInterval(jakeSprite.timer);
+  clearTimeout(jakeSprite.stopTimer);
+  let frame = 1;
+  const step = () => {
+    jakeSprite.col = frame;
+    lpcDrawFrame(canvas, jakeSprite.sheet, jakeSprite.row, frame);
+    frame = frame >= 8 ? 1 : frame + 1;
+  };
+  step();
+  jakeSprite.timer = setInterval(step, 80);
+  jakeSprite.stopTimer = setTimeout(() => {
+    clearInterval(jakeSprite.timer);
+    jakeSprite.row = 2; jakeSprite.col = 0;
+    if (jakeSprite.sheet) lpcDrawFrame(canvas, jakeSprite.sheet, 2, 0);
+  }, 650);
+}
+
+/* Mia + Leo: their exact town resident looks. Ash: the town dog sheet,
+   right-facing standing frame (rooms Ash is a side profile). */
+function initRoomSprites() {
+  applyJakeOutfit();
+  JAKE_GARMENT.forEach((_, i) => jakeSheetFor(i)); /* preload wardrobe */
+  lpcLoadSheet(lpcLayerNames("f", 0, 1, "long", "torso_tshirt_f_c0", "legs_pants_f_p0"))
+    .then((sheet) => lpcMount($("#npc"), $("#spriteMia"), sheet, 2));
+  lpcLoadSheet(lpcLayerNames("m", 2, 0, "plain", "torso_tshirt_m_c2", "legs_pants_m_p0"))
+    .then((sheet) => lpcMount($("#npcLeo"), $("#spriteLeo"), sheet, 2));
+  const ashImg = new Image();
+  ashImg.onload = () => {
+    const canvas = $("#spriteAsh"), host = $("#pet");
+    if (!canvas || !host) return;
+    const c2 = canvas.getContext("2d");
+    c2.imageSmoothingEnabled = false;
+    c2.clearRect(0, 0, 32, 32);
+    c2.drawImage(ashImg, 0, 0, 32, 32, 0, 0, 32, 32); /* row right, standing */
+    host.classList.add("sprited");
+  };
+  ashImg.onerror = () => {}; /* CSS Ash stays */
+  ashImg.src = "assets/lpc/ash.png";
+}
+initRoomSprites();
