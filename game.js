@@ -125,11 +125,28 @@ var HAIRSTYLES = [
   { id: "mohawk",   n: "Mohawk" },
   { id: "bald",     n: "Bald" }
 ];
-function accYOffset(id) {
-  if (id === "acc-shades" || id === "acc-star") return -33;
-  if (id === "acc-phones") return -37;
-  return -46;
-}
+/* Accessory anchors (v2.10.1): the v1.7 offsets were eyeballed and
+   the emoji floated off the head. These are measured: head box on the
+   LPC sheets is x 21-42, hair top y≈13, eyes y≈25, ears y≈27 (64px
+   cell, standing rows). y = the sprite-local Y the glyph's anchor
+   point must land on; p "b" anchors the glyph's bottom edge, "c" its
+   centre; bot/ctr are that anchor's offset from the text baseline in
+   em, calibrated against the emoji font itself in Electron. dx is a
+   sprite-local X shift. Sitting sprites (row 4) carry the head ~10px
+   lower — the sprite renderer adds that. */
+var ACC_ANCHOR = {
+  "acc-phones": { p: "c", y: 21, ctr: -.34 },
+  "acc-crown":  { p: "b", y: 15, bot: .19 },
+  "acc-party":  { p: "b", y: 15, bot: .21, dx: 4 },
+  "acc-cap":    { p: "b", y: 17, bot: .07 },
+  "acc-flower": { p: "c", y: 13, ctr: -.34, dx: 6 },
+  "acc-bow":    { p: "c", y: 12, ctr: -.32, dx: 6 },
+  "acc-halo":   { p: "c", y: 4,  ctr: -.33 },
+  "acc-shades": { p: "c", y: 25, ctr: -.345 },
+  "acc-star":   { p: "c", y: 25, ctr: -.36 },
+  "acc-pixel":  { p: "c", y: 24, ctr: -.345 }
+};
+function accAnchorFor(id) { return ACC_ANCHOR[id] || { p: "b", y: 15, bot: .19 }; }
 
 var OUTFITS = [
   { id: "tee",    n: "Tee & Jeans",  ic: "👕", c: "#3a3357" },
@@ -200,6 +217,20 @@ function load() {
     } catch (e) {}
     if (!PLACES[S.place]) S.place = "downtown";
     PLACE_ORDER.forEach(function (p) { if (!Array.isArray(S.placed[p])) S.placed[p] = []; });
+    /* v2.10.1: a save that has a cosmetic (accessory / outfit unlock)
+       placed as decor gets it handed back to the Closet — it stays in
+       S.owned, only the bogus placement is removed. Never deleted. */
+    var unplacedCosmetics = false;
+    PLACE_ORDER.forEach(function (p) {
+      S.placed[p] = S.placed[p].filter(function (it) {
+        var d = itemDef(it.id);
+        if (!d || !(d.acc || d.outfit)) return true;
+        if (S.owned.indexOf(it.id) < 0) S.owned.push(it.id);
+        unplacedCosmetics = true;
+        return false;
+      });
+    });
+    if (unplacedCosmetics) save();
     return !!S.started;
   } catch (e) { return false; }
 }
@@ -974,11 +1005,15 @@ function drawPersonFlat(x, y, s, look, opts) {
   ellipse(-5.2 * s, -34 * s, 1.7 * s, 1.1 * s, "#ff7a9c");
   ellipse(5.2 * s, -34 * s, 1.7 * s, 1.1 * s, "#ff7a9c");
   ctx.globalAlpha = 1;
-  /* accessory (v1.7): cap/crown/bow sit on top, shades over the eyes, headphones over the ears */
+  /* accessory (v2.10.1): same measured anchors as the sprite path,
+     mapped onto the flat head (hair top ≈ -45.6s, eyes ≈ -37s) */
   if (opts.accessory) {
-    ctx.font = Math.round((opts.accSize || 15) * s) + "px serif";
+    var anchF = accAnchorFor(opts.accId);
+    var flatY = { "acc-phones": -36, "acc-crown": -44, "acc-party": -44, "acc-cap": -42.5, "acc-flower": -45, "acc-bow": -46, "acc-halo": -53, "acc-shades": -36.5, "acc-star": -36.5, "acc-pixel": -37 }[opts.accId];
+    var FF = Math.round((opts.accSize || 15) * s);
+    ctx.font = FF + "px serif";
     ctx.textAlign = "center";
-    ctx.fillText(opts.accessory, 0, (opts.accY !== undefined ? opts.accY : -46) * s);
+    ctx.fillText(opts.accessory, (anchF.dx || 0) * .8 * s, (flatY !== undefined ? flatY : -44) * s - (anchF.p === "b" ? anchF.bot : anchF.ctr) * FF);
   }
   ctx.restore();
 }
@@ -1600,14 +1635,21 @@ function drawPersonSprite(x, y, s, look, opts) {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(sheet, col * 64, row * 64, 64, 64, x - D / 2, y - D + 5 * s + bounce, D, D);
   ctx.restore();
-  /* accessories stay as emoji overlays, re-anchored to the sprite's head */
+  /* accessories stay as emoji overlays, anchored to the sprite's
+     head from the measured table (v2.10.1): the sprite is drawn at
+     (x - D/2, y - D + 5s) with D = 58s over a 64px cell, so a
+     sprite-local point (px, py) lands at (x + (px-32)*58/64*s,
+     y - 53s + py*58/64*s). Sitting (row 4) heads sit ~10px lower. */
   if (opts.accessory) {
-    var ay = (opts.accY !== undefined ? opts.accY : -46);
-    var sy = ay <= -40 ? ay * 1.09 : ay * 0.84;
+    var anch = accAnchorFor(opts.accId);
+    var F = Math.round((opts.accSize || 15) * s);
+    var pyT = anch.y + (sitting ? 10 : 0);
+    var txA = x + (anch.dx || 0) * (58 / 64) * s;
+    var tyA = y - 53 * s + pyT * (58 / 64) * s + bounce;
     ctx.save();
-    ctx.font = Math.round((opts.accSize || 15) * s) + "px serif";
+    ctx.font = F + "px serif";
     ctx.textAlign = "center";
-    ctx.fillText(opts.accessory, x, y + sy * s + bounce);
+    ctx.fillText(opts.accessory, txA, tyA - (anch.p === "b" ? anch.bot : anch.ctr) * F);
     ctx.restore();
   }
   return true;
@@ -1620,24 +1662,30 @@ function drawPerson(x, y, s, look, opts) {
    Sheet is 4x5 cells of 32px: rows right/back/front/left/front-idle;
    cols 0-2 walk, col 3 = lying (side rows), sitting (front/back). */
 var ashImg = null, ashImgBad = false;
-/* Ash's red collar (v2.1): a tracked overlay on the LPC dog sprite —
-   the v1.9 pixel-painted collar looked wrong, so the band is drawn at
-   neck anchors measured off the sheet for every row/frame class:
-   side views get a diagonal band behind the jaw, front/back views a
-   horizontal band under the chin / across the neck line, and the
-   front views get his little gold tag. */
+/* Ash's red collar (v2.1, re-anchored v2.10.1): a tracked overlay on
+   the LPC dog sprite — the v1.9 pixel-painted collar looked wrong, so
+   the band is drawn at neck anchors measured off the sheet for every
+   row/frame class. The v2.10.1 pass re-measured the silhouette cell
+   by cell: the old side-view bands sat ON the cheek (x 20.5-23 is
+   inside the head), the back-view band's endpoints floated outside
+   the body (x 10/22 vs a x 11-21 silhouette), the sitting-back band
+   crossed open air, and the sitting-front tag hung below the body.
+   Now: side views get a diagonal band at the base of the jaw,
+   front/back views a horizontal band under the chin / across the
+   neck line, and the front views get his little gold tag. */
 function drawAshCollar(x, y, s, row, col) {
   var D = 52 * s, u = D / 32;
   var ox = x - D / 2, oy = y - D + 4 * s;
   var pts = null, tag = null;
-  if (row === 0 && col < 3) pts = [[20.5, 11], [23, 18.5]];            /* walking right */
-  else if (row === 0) pts = [[18.5, 10], [22, 16.5]];                  /* lying, head right */
-  else if (row === 1 && col < 3) pts = [[10, 15], [22, 15]];           /* walking away */
-  else if (row === 1) pts = [[9, 18], [23, 18]];                       /* sitting, back view */
-  else if (row === 3 && col < 3) pts = [[11.5, 11], [9, 18.5]];        /* walking left */
-  else if (row === 3) pts = [[13.5, 10], [10, 16.5]];                  /* lying, head left */
-  else if (row === 4 && col === 2) { pts = [[11.5, 25.5], [20.5, 25.5]]; tag = [16, 28.5]; } /* sitting front */
-  else { pts = [[12, 21.3], [20, 21.3]]; tag = [16, 24.2]; }           /* front walk + idle */
+  if (row === 0 && col < 3) pts = [[19, 11.5], [21.5, 18.8]];         /* walking right */
+  else if (row === 0) pts = [[17.5, 13.5], [19.5, 20]];               /* lying, head right */
+  else if (row === 1 && col < 3) pts = [[12.5, 14.5], [19.5, 14.5]];  /* walking away */
+  else if (row === 1) pts = [[14.5, 9.5], [17, 14.5]];                 /* sitting, back view */
+  else if (row === 3 && col < 3) pts = [[13, 11.5], [10.5, 18.8]];     /* walking left */
+  else if (row === 3) pts = [[14.5, 13.5], [12.5, 20]];                /* lying, head left */
+  else if (row === 4 && col === 2) { pts = [[12.5, 22.5], [19.5, 22.5]]; tag = [16, 25.5]; } /* sitting front */
+  else if (row === 4) { pts = [[12.5, 21], [19.5, 21]]; tag = [16, 24]; }                    /* front idle */
+  else { pts = [[12.5, 20.5], [19.5, 20.5]]; tag = [16, 23.8]; }       /* front walk */
   ctx.save();
   ctx.strokeStyle = "#e5484d"; ctx.lineCap = "round";
   ctx.lineWidth = 2.7 * u;
@@ -2658,7 +2706,7 @@ function draw(t) {
       drawPerson(o.sp.x, o.sp.y, k * 1.15,
         { skin: S.player.skin, hair: S.player.hair, shirt: S.player.shirt },
         { style: S.outfit, shirt: outfit ? outfit.c : S.player.shirt, walk: player.walk, action: player.action, actionT: player.actionT,
-          hairStyle: S.player.hairStyle, face: player.face, moving: player.moving, accessory: accDef ? accDef.acc : null, accY: accDef ? accYOffset(accDef.id) : -46, accSize: accDef && accDef.id === "acc-phones" ? 18 : 15 });
+          hairStyle: S.player.hairStyle, face: player.face, moving: player.moving, accessory: accDef ? accDef.acc : null, accId: accDef ? accDef.id : null, accSize: accDef && accDef.id === "acc-phones" ? 18 : 15 });
       ctx.font = "900 " + Math.round(11.5 * k) + "px Nunito, sans-serif";
       ctx.textAlign = "center"; ctx.fillStyle = "rgba(27,20,48,.78)";
       ctx.fillText(S.player.name, o.sp.x, o.sp.y + 12 * k);
@@ -3836,7 +3884,10 @@ function buildProfile() {
 }
 
 function buildDecorate() {
-  var owned = S.owned.filter(function (id) { var d = itemDef(id); return d && d.cat !== "car"; });
+  /* v2.10.1: only genuinely placeable pieces (a decor render kind)
+     belong here — accessories and outfit unlocks are Closet-only
+     cosmetics and must never show up as placeable decor. */
+  var owned = S.owned.filter(function (id) { var d = itemDef(id); return d && !!d.kind; });
   var wallTab = '<div class="section-t">This place</div>' +
     '<div class="h-row"><span class="sw" style="background:' + (S.walls[S.place] || "#efe6ff") + '"></span>' +
     '<span><span class="t">Wallpaper</span><br><span class="s">' + (S.walls[S.place] ? "Custom" : "Default") + "</span></span>" +
@@ -4206,6 +4257,7 @@ $("#startBtn").onclick = function () {
    CREDITS_MD is CREDITS.md embedded verbatim so the LPC sprite
    attributions are readable without leaving the game. */
 var VERSIONS = [
+  { v: "2.10.1", t: "Cosmetics patch", n: "Accessories sit ON your head now: every Closet wearable (Headphones, Gold Crown, Pixel Shades, Star Halo, Flower Crown, Party Hat, and the rest) was re-anchored to the sprite's actual head — measured off the sprite sheets, for every facing. Ash's red collar got the same treatment in town and My Rooms, where it used to lie across his back like a plank; it hugs his neck now, gold tag and all. My Rooms name tags stopped floating and sit just above each head. And cosmetics are Closet-only: they no longer appear in any Decorate drawer, and if an old save had one placed as decor it is handed back to your Closet, never deleted." },
   { v: "2.10.0", t: "Main menu", n: "The game opens on a main menu now: Play (or Continue, when you already have a character), this Version History browser, and a Credits page for the sprite artists. The version label still comes live from the app itself, never typed by hand." },
   { v: "2.9.0", t: "Auto-update", n: "Packaged builds check the GitHub Releases feed a few seconds after launch, download a newer version quietly in the background, and show a purple 'Restart to update' banner when it is ready. The Windows installer build was deferred (the build machine's Wine setup stalled fetching 32-bit libraries) rather than faked; the portable .exe stays the Windows download and never auto-updates, by design." },
   { v: "2.8.1", t: "WASD that actually walks", n: "Keyboard movement rebuilt: WASD and arrow keys are now held-key velocity movement in screen directions everywhere — press and you move instantly, release and you stop; diagonals are speed-normalized, furniture collision slides instead of sticking, Shift runs, and clicking still takes over with pathfinding. Plus live version labels on the start screen and in the topbar of both pages." },

@@ -20,6 +20,34 @@ let editMode = false;
 /* v1.6: decorate inventory + placed decor (new fields in the same save) */
 let inv = Array.isArray(save.inv) ? save.inv.slice() : [];
 let decor = Array.isArray(save.decor) ? save.decor : [];
+/* v2.10.1: cosmetics are Closet-only — they live in the town save and
+   must never appear as room decor. Any stowaway found in the rooms
+   inventory/decor is handed back: credited to the town save's owned
+   list when one exists, otherwise held in this save (heldCosmetics)
+   until it can be. Never deleted. */
+const ROOM_COSMETICS = { "Pixel Shades": "acc-pixel", "Star Halo": "acc-halo", "Bug Cap": "acc-cap", "Hair Bow": "acc-bow", "Sun Shades": "acc-shades", "Headphones": "acc-phones", "Star Shades": "acc-star", "Gold Crown": "acc-crown", "Flower Crown": "acc-flower", "Party Hat": "acc-party", "Golden Gown": "outfit-gown", "Violet Suit": "outfit-vsuit" };
+let heldCosmetics = Array.isArray(save.heldCosmetics) ? save.heldCosmetics.slice() : [];
+{
+  let foundCosmetic = false;
+  const pullCosmetics = (list, isDecor) => list.filter((entry) => {
+    const name = isDecor ? (entry && entry.item) : entry;
+    if (name && ROOM_COSMETICS[name]) { foundCosmetic = true; if (!heldCosmetics.includes(name)) heldCosmetics.push(name); return false; }
+    return true;
+  });
+  inv = pullCosmetics(inv, false);
+  decor = pullCosmetics(decor, true);
+  if (heldCosmetics.length) {
+    try {
+      const t = JSON.parse(localStorage.getItem("yoville-save-v1") || "null");
+      if (t && Array.isArray(t.owned)) {
+        heldCosmetics.forEach((n) => { const id = ROOM_COSMETICS[n]; if (id && !t.owned.includes(id)) t.owned.push(id); });
+        localStorage.setItem("yoville-save-v1", JSON.stringify(t));
+        heldCosmetics = [];
+      }
+    } catch {}
+  }
+  if (foundCosmetic) setTimeout(() => persist(), 0);
+}
 let currentRoomName = "living";
 let pendingInv = null;
 let selDecor = null;
@@ -47,7 +75,7 @@ coinCount.textContent = formatCoins(coins);
 { const badge = $(".level"); if (badge) badge.textContent = level(); }
 function persist() {
   try {
-    localStorage.setItem("yoworld-save", JSON.stringify({ coins, quest: questCount, visited: [...visitedThemes], rewarded: questRewarded, outfit, xp, bonusDate, lastCook, inv, decor, iso: isoSave }));
+    localStorage.setItem("yoworld-save", JSON.stringify({ coins, quest: questCount, visited: [...visitedThemes], rewarded: questRewarded, outfit, xp, bonusDate, lastCook, inv, decor, iso: isoSave, heldCosmetics }));
     localStorage.setItem("yoworld-wallet", JSON.stringify({ coins }));
     localStorage.setItem("yoworld-theme", currentTheme);
   } catch {}
@@ -115,6 +143,7 @@ room.addEventListener("click", (event) => {
   if (typeof isoHandlesRoom === "function" && isoHandlesRoom()) return; /* v2.4: the iso canvas owns clicks in indoor rooms */
   if (editMode) {
     /* v1.6: with an inventory item in hand, a room click places it */
+    if (pendingInv && ROOM_COSMETICS[pendingInv]) { pendingInv = null; showToast("That's a Closet cosmetic — it can't be placed as decor"); return; } /* v2.10.1 */
     if (pendingInv && !event.target.closest(".decor-piece")) {
       const rect = room.getBoundingClientRect();
       const x = ((event.clientX - rect.left) / rect.width) * 100;
@@ -245,7 +274,7 @@ function renderDecorChips() {
     return;
   }
   const counts = {};
-  inv.forEach((name) => { counts[name] = (counts[name] || 0) + 1; });
+  inv.forEach((name) => { if (!ROOM_COSMETICS[name]) counts[name] = (counts[name] || 0) + 1; }); /* v2.10.1: cosmetics never render as chips */
   host.innerHTML = "";
   Object.keys(counts).forEach((name) => {
     const b = document.createElement("button");
@@ -937,19 +966,34 @@ function isoDrawChar(ctx, c, sheet, t, isAsh) {
       const sz = tw * .92;
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(roomAshImg, c.col * 32, c.row * 32, 32, 32, s.x - sz / 2, s.y - sz + 4 + bob, sz, sz);
-      /* Ash's red collar (v2.8): the town collar anchors scaled to
-         the rooms display size — a simple band plus a gold tag.
-         (The v2.4 note said the anchors wouldn't scale; at ~71px
-         display they read fine as a 2px-style band.) */
+      /* Ash's red collar (v2.8, re-anchored v2.10.1): the SAME
+         measured neck anchors and stroke recipe as the town collar.
+         The v2.8 rooms version used the old on-the-cheek anchors and
+         stacked a 3.4u dark under-stroke under a 2.2u red one — at
+         rooms display size (~4px per sheet px) that piled up into a
+         thick red slab lying across his back. Now the band hugs the
+         base of the jaw like it does in town. */
       const u = sz / 32, ox = s.x - sz / 2, oy = s.y - sz + 4 + bob;
-      const ANCH = { 0: [[20.5, 11], [23, 18.5]], 1: [[10, 15], [22, 15]], 2: [[12, 21.3], [20, 21.3]], 3: [[11.5, 11], [9, 18.5]] };
-      const an = ANCH[c.row] || ANCH[2];
+      let pts = null, tag = null;
+      if (c.row === 0 && c.col < 3) pts = [[19, 11.5], [21.5, 18.8]];
+      else if (c.row === 0) pts = [[17.5, 13.5], [19.5, 20]];
+      else if (c.row === 1 && c.col < 3) pts = [[12.5, 14.5], [19.5, 14.5]];
+      else if (c.row === 1) pts = [[14.5, 9.5], [17, 14.5]];
+      else if (c.row === 3 && c.col < 3) pts = [[13, 11.5], [10.5, 18.8]];
+      else if (c.row === 3) pts = [[14.5, 13.5], [12.5, 20]];
+      else if (c.row === 4 && c.col === 2) { pts = [[12.5, 22.5], [19.5, 22.5]]; tag = [16, 25.5]; }
+      else if (c.row === 4) { pts = [[12.5, 21], [19.5, 21]]; tag = [16, 24]; }
+      else { pts = [[12.5, 20.5], [19.5, 20.5]]; tag = [16, 23.8]; }
       ctx.lineCap = "round";
-      ctx.strokeStyle = "rgba(120,10,20,.55)"; ctx.lineWidth = 3.4 * u;
-      ctx.beginPath(); ctx.moveTo(ox + an[0][0] * u, oy + an[0][1] * u); ctx.lineTo(ox + an[1][0] * u, oy + an[1][1] * u); ctx.stroke();
-      ctx.strokeStyle = "#e5484d"; ctx.lineWidth = 2.2 * u;
-      ctx.beginPath(); ctx.moveTo(ox + an[0][0] * u, oy + an[0][1] * u); ctx.lineTo(ox + an[1][0] * u, oy + an[1][1] * u); ctx.stroke();
-      if (c.row === 2) { ctx.fillStyle = "#ffc247"; ctx.beginPath(); ctx.arc(ox + 16 * u, oy + 24.2 * u, 1.7 * u, 0, 6.29); ctx.fill(); }
+      ctx.strokeStyle = "#e5484d"; ctx.lineWidth = 2.7 * u;
+      ctx.beginPath(); ctx.moveTo(ox + pts[0][0] * u, oy + pts[0][1] * u); ctx.lineTo(ox + pts[1][0] * u, oy + pts[1][1] * u); ctx.stroke();
+      ctx.strokeStyle = "rgba(120,20,28,.55)"; ctx.lineWidth = 1 * u;
+      ctx.beginPath(); ctx.moveTo(ox + pts[0][0] * u, oy + (pts[0][1] + 1.6) * u); ctx.lineTo(ox + pts[1][0] * u, oy + (pts[1][1] + 1.6) * u); ctx.stroke();
+      if (tag) {
+        ctx.fillStyle = "#ffc247";
+        ctx.beginPath(); ctx.arc(ox + tag[0] * u, oy + tag[1] * u, 1.6 * u, 0, 6.29); ctx.fill();
+        ctx.strokeStyle = "rgba(146,97,26,.85)"; ctx.lineWidth = .7 * u; ctx.stroke();
+      }
     }
   } else if (sheet) {
     const sz = tw * 1.5;
@@ -959,12 +1003,26 @@ function isoDrawChar(ctx, c, sheet, t, isAsh) {
     ctx.fillStyle = "#edb08e";
     ctx.beginPath(); ctx.arc(s.x, s.y - tw * .6, tw * .22, 0, 6.29); ctx.fill();
   }
+  /* Name label (v2.10.1): anchored to each sprite's actual head.
+     The old fixed offset (s.y - 1.52 tiles) was tuned for nobody:
+     people's heads top out at s.y - 1.195 tiles (1.5-tile sprite,
+     hair at cell y13/64) and Ash's at s.y - 0.69 tiles (0.92-tile
+     sprite, head at cell y8/32) — so every tag floated, and Ash's
+     floated highest of all. Now the label's bottom edge sits 4px
+     above the wearer's head, per sprite. */
+  let labelTop;
+  if (isAsh) {
+    const headPx = c.row === 1 ? 3 : (c.row === 0 || c.row === 3) ? 8 : 5;
+    labelTop = s.y - tw * .92 + 4 + bob + headPx * (tw * .92 / 32) - 17;
+  } else {
+    labelTop = s.y - tw * 1.195 + 6 + bob - 17;
+  }
   ctx.font = "800 9.5px Nunito, sans-serif";
   const wpx = ctx.measureText(c.name).width + 10;
   ctx.fillStyle = "rgba(255,255,255,.92)";
-  ctx.beginPath(); ctx.roundRect(s.x - wpx / 2, s.y - tw * 1.52 - 12 + bob, wpx, 13, 6); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(s.x - wpx / 2, labelTop, wpx, 13, 6); ctx.fill();
   ctx.fillStyle = "#4a4266"; ctx.textAlign = "center";
-  ctx.fillText(c.name, s.x, s.y - tw * 1.52 - 2 + bob);
+  ctx.fillText(c.name, s.x, labelTop + 10);
 }
 function isoDraw(t) {
   const ctx = isoCtx;
@@ -1257,6 +1315,7 @@ if (isoCv) {
     const tx = Math.floor(tile.x), ty = Math.floor(tile.y);
     if (editMode) {
       if (pendingInv) {
+        if (ROOM_COSMETICS[pendingInv]) { pendingInv = null; renderDecorChips(); showToast("That's a Closet cosmetic — it can't be placed as decor"); return; } /* v2.10.1 */
         const kind = ISO_DECOR_KIND[pendingInv];
         if (!kind) { showToast("That one stays a yard piece for now"); return; }
         const probe = { k: kind, r: 0, x: 0, y: 0 };
@@ -1452,12 +1511,13 @@ function initRoomSprites() {
     c2.imageSmoothingEnabled = false;
     c2.clearRect(0, 0, 32, 32);
     c2.drawImage(ashImg, 0, 0, 32, 32, 0, 0, 32, 32); /* row right, standing */
-    /* Ash's red collar on the Yard sprite too (v2.8, row-right anchors, u = 1) */
+    /* Ash's red collar on the Yard sprite too (v2.8, re-anchored
+       v2.10.1: the measured row-right neck anchors + town strokes) */
     c2.lineCap = "round";
-    c2.strokeStyle = "rgba(120,10,20,.55)"; c2.lineWidth = 3.4;
-    c2.beginPath(); c2.moveTo(20.5, 11); c2.lineTo(23, 18.5); c2.stroke();
-    c2.strokeStyle = "#e5484d"; c2.lineWidth = 2.2;
-    c2.beginPath(); c2.moveTo(20.5, 11); c2.lineTo(23, 18.5); c2.stroke();
+    c2.strokeStyle = "#e5484d"; c2.lineWidth = 2.7;
+    c2.beginPath(); c2.moveTo(19, 11.5); c2.lineTo(21.5, 18.8); c2.stroke();
+    c2.strokeStyle = "rgba(120,20,28,.55)"; c2.lineWidth = 1;
+    c2.beginPath(); c2.moveTo(19, 13.1); c2.lineTo(21.5, 20.4); c2.stroke();
     host.classList.add("sprited");
   };
   ashImg.onerror = () => {}; /* CSS Ash stays */
