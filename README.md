@@ -42,6 +42,8 @@ v0.8: **Gone fishing** — a 🎣 Fish action in the dock: cast at the Beach (in
 
 v0.9: **The Kitchen** — My Rooms gains a fourth room with a tile floor: a fridge, a stove, and a breakfast table, styled per theme. Click the **fridge** for a random snack (+2 XP) while Mia or Leo comments in the chat bubble; click the **stove** to cook a random dish for +10–20 coins and +8 XP (one-minute cooldown while the stove cools, saved with the game).
 
+v1.0: **Jobs** — a 💼 Work action in the town dock. At the Café or the Market, start a 30-second shift: customers get an order marker (☕ at the Café, 🧺 at the Market) and call out their order; tap them to serve (+8 coins, +2 XP each) before the order expires (9s). When the shift ends you're paid 25 coins plus 5 per serve (+6 XP). Leaving the place quits the shift; each workplace has a 2-minute cooldown before the next shift there.
+
 ## Run as an Electron app (desktop)
 
 ```sh

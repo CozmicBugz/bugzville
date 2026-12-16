@@ -318,6 +318,45 @@ function sellCatch() {
   say(S.player.name, "Sold my catch! +" + total + " coins", player.x, player.y - .12);
   save();
 }
+/* Jobs (v1.0): work a 30-second shift at the Café or the Market */
+var shift = null;
+var ORDERS = {
+  cafe: ["One latte please! ☕", "A muffin to go! 🧁", "Hot cocoa, extra marshmallow! 🍫", "Tea for two! 🫖", "One espresso, quick! ⚡"],
+  market: ["A bag of apples please! 🍎", "Where's the bread? 🍞", "Two milks, thanks! 🥛", "A dozen eggs! 🥚", "Cheese, the good kind! 🧀"]
+};
+function startShift() {
+  if (S.place !== "cafe" && S.place !== "market") { toast("Work a shift at the Café or the Market 💼"); return; }
+  if (shift) { toast("You're already on shift! Serve customers 💼"); return; }
+  var cd = S.flags["shift_" + S.place] || 0;
+  if (now() - cd < 120000) { toast("You just worked here — the next shift opens soon 💼"); return; }
+  shift = { place: S.place, endsAt: now() + 30000, nextOrder: now() + 1200, served: 0 };
+  sfx("pop");
+  say(S.player.name, "Shift started! Tap customers with an order 💼", player.x, player.y - .12);
+}
+function serveOrder(n) {
+  n.pendingOrder = null;
+  shift.served++;
+  S.coins += 8;
+  updateHud();
+  addXP(2);
+  sfx("coin");
+  burst(n.x, n.y - .06, "#ffd166", 8);
+  say(n.name, pick(["Thank you! 😊", "Perfect, thanks!", "Yum! 😋", "Great service! ⭐"]), n.x, n.y - .1);
+  save();
+}
+function endShift() {
+  var pay = 25 + shift.served * 5;
+  S.flags["shift_" + shift.place] = now();
+  S.coins += pay;
+  updateHud();
+  addXP(6);
+  sfx("coin");
+  toast("Shift over! Served " + shift.served + " · pay +" + pay + " coins 💼");
+  say(S.player.name, "Shift done! +" + pay + " coins 💼", player.x, player.y - .12);
+  shift = null;
+  save();
+}
+
 function drawFishing(t) {
   if (!fishing) return;
   var px = player.x * W, py = player.y * H;
@@ -903,6 +942,11 @@ function draw(t) {
     } else if (o.t === "npc") {
       var n = o.n;
       drawPerson(n.x * W, n.y * H, k * 1.05, n, { walk: n.walk, action: n.action, actionT: n.actionT });
+      if (n.pendingOrder) {
+        ctx.font = Math.round(17 * k) + "px serif";
+        ctx.textAlign = "center";
+        ctx.fillText(n.pendingOrder === "cafe" ? "☕" : "🧺", n.x * W, n.y * H - 56 * k + Math.sin(t * .006 + n.x * 20) * 2.5);
+      }
       ctx.font = "800 " + Math.round(11 * k) + "px Nunito, sans-serif";
       ctx.textAlign = "center"; ctx.fillStyle = "rgba(27,20,48,.55)";
       ctx.fillText(n.name, n.x * W, n.y * H + 12 * k);
@@ -979,6 +1023,22 @@ function updateParticles(dt) {
 
 function updateActors(dt) {
   if (fishing && now() >= fishing.biteAt) doCatch();
+  if (shift) {
+    if (now() >= shift.endsAt) {
+      endShift();
+    } else if (now() >= shift.nextOrder && npcs.length) {
+      shift.nextOrder = now() + rnd(3000, 5000);
+      var cust = npcs[Math.floor(Math.random() * npcs.length)];
+      if (!cust.pendingOrder) {
+        cust.pendingOrder = shift.place;
+        cust.orderAt = now();
+        say(cust.name, pick(ORDERS[shift.place]), cust.x, cust.y - .1);
+      }
+    }
+  }
+  for (var oi = 0; oi < npcs.length; oi++) {
+    if (npcs[oi].pendingOrder && now() - npcs[oi].orderAt > 9000) npcs[oi].pendingOrder = null;
+  }
   if (player.action) {
     player.actionT += dt;
     var dur = player.action === "wave" ? 1400 : player.action === "dance" ? 4000 : Infinity;
@@ -1230,6 +1290,7 @@ function work() {
   sfx("coin"); qTick("coins2k");
 }
 function talkTo(n) {
+  if (shift && n.pendingOrder) { serveOrder(n); return; }
   n.action = "wave"; n.actionT = 0;
   say(n.name, pick(REPLIES), n.x, n.y - .1);
   say(S.player.name, "Hi " + n.name + "!", player.x, player.y - .12);
@@ -1296,6 +1357,7 @@ function drive() {
 function goTo(place) {
   if (!PLACES[place]) return;
   fishing = null;
+  if (shift && shift.place !== place) { shift = null; npcs.forEach(function (n) { n.pendingOrder = null; }); }
   S.place = place;
   var p = PLACES[place];
   player.x = player.tx = (p.wx[0] + p.wx[1]) / 2;
@@ -1800,6 +1862,7 @@ $("#actSleep").onclick = function () { sleepButton(); };
 $("#actDrive").onclick = function () { drive(); };
 $("#actFish").onclick = function () { startFishing(); };
 $("#actSell").onclick = function () { sellCatch(); };
+$("#actWork").onclick = function () { startShift(); };
 
 $("#soundBtn").onclick = function () {
   sfxOn = !sfxOn;
