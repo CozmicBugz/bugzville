@@ -4,3 +4,7 @@ node_modules/
 dist/
 out/
 *.log
+
+# Packaged app binaries (rebuildable output)
+*.exe
+*.AppImage
