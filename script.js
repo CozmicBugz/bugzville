@@ -378,13 +378,72 @@ $$(".furniture").forEach((item) => {
 const SNACKS = ["a leftover slice of pizza 🍕", "a cheese stick 🧀", "grapes 🍇", "a cookie 🍪", "yogurt 🥄", "an apple 🍎"];
 const SNACK_LINES = ["Mia: Midnight snack run? Same. 💛", "Leo: Save me a bite! 😄", "Mia: The fridge light is our nightlight now.", "Leo: Chef Jake strikes again."];
 const DISHES = ["Pancakes", "Grilled cheese", "Pasta", "Stir fry", "Tomato soup", "Quesadillas"];
+/* ===== v2.12: Ash care — the bond lives in the TOWN save =====
+   Feeding and the bond are town systems (game.js); the rooms read
+   and write S.ash inside yoville-save-v1 directly, exactly like the
+   cosmetics hand-back above. "Day" is the town's in-game day
+   counter (S.ash.day), advanced by the town clock — one feed per
+   in-game day, the same rule as town. */
+let heldSnack = null;
+function townAshRead() {
+  try {
+    const t = JSON.parse(localStorage.getItem("yoville-save-v1") || "null");
+    if (!t || typeof t !== "object") return null;
+    t.ash = Object.assign({ bond: 0, lastFedDay: -1, gifts: 0, day: 0, giftDay: -1, petDay: -1, petCount: 0 }, t.ash || {});
+    return t;
+  } catch { return null; }
+}
+function townAshWrite(t) {
+  try { localStorage.setItem("yoville-save-v1", JSON.stringify(t)); } catch {}
+}
+function ashTierOf(bond) { return bond >= 60 ? 3 : bond >= 30 ? 2 : bond >= 10 ? 1 : 0; }
+function roomsAshSpin() {
+  const a = isoChars.ash;
+  a.spinT0 = performance.now(); a.spinUntil = a.spinT0 + 880; /* two full turns, like town */
+}
+function roomsFeedAsh() {
+  const t = townAshRead();
+  if (!t) return false; /* no town save yet — nothing to bond with */
+  const a = t.ash;
+  if (a.lastFedDay === a.day) {
+    showToast("Ash is full — he already had his treat today 🐶");
+    return true; /* handled — the snack stays in your hand */
+  }
+  const xpGain = 4 + ashTierOf(a.bond) * 2;
+  const snack = heldSnack;
+  heldSnack = null;
+  a.lastFedDay = a.day;
+  a.bond = Math.min(100, a.bond + 6);
+  townAshWrite(t);
+  roomsAshSpin();
+  gainXP(xpGain);
+  chatBubble.textContent = "Ash: Woof woof! 🍖";
+  chatBubble.classList.add("show");
+  clearTimeout(chatBubble.timer);
+  chatBubble.timer = setTimeout(() => chatBubble.classList.remove("show"), 2400);
+  showToast(`You fed Ash ${snack} (+${xpGain} XP · Ash bond ${a.bond}❤️)`);
+  return true;
+}
+function roomsPetBond() {
+  const t = townAshRead();
+  if (!t) return;
+  const a = t.ash;
+  if (a.petDay !== a.day) { a.petDay = a.day; a.petCount = 0; }
+  if (a.petCount >= 3) return;
+  a.petCount++;
+  a.bond = Math.min(100, a.bond + 1);
+  townAshWrite(t);
+  if (Math.random() < .3) roomsAshSpin();
+}
 /* v2.4: the logic lives in named functions so the iso canvas can
    trigger the exact same interactions as the old DOM pieces */
 function fridgeSnack() {
   if (editMode) return;
   const snack = SNACKS[Math.floor(Math.random() * SNACKS.length)];
+  heldSnack = snack; /* v2.12: you're holding it — Ash would love a bite */
   gainXP(2);
-  showToast(`You grabbed ${snack}`);
+  const tAsh = townAshRead();
+  showToast(tAsh && tAsh.ash.lastFedDay !== tAsh.ash.day ? `You grabbed ${snack} — click Ash to share it 🐶` : `You grabbed ${snack}`);
   chatBubble.textContent = SNACK_LINES[Math.floor(Math.random() * SNACK_LINES.length)];
   chatBubble.classList.add("show");
   clearTimeout(chatBubble.timer);
@@ -462,6 +521,9 @@ $("#npcLeo").addEventListener("click", (event) => {
 
 $("#pet").addEventListener("click", (event) => {
   event.stopPropagation();
+  /* v2.12: in the Kitchen, a fridge snack in hand feeds Ash instead */
+  if (heldSnack && currentRoomName === "kitchen" && roomsFeedAsh()) return;
+  roomsPetBond(); /* v2.12: a little bond, same per-day cap as town */
   chatBubble.textContent = "Ash: Woof! 🐾";
   chatBubble.classList.add("show");
   clearTimeout(chatBubble.timer);
@@ -1023,6 +1085,14 @@ function isoDrawChar(ctx, c, sheet, t, isAsh) {
   ctx.beginPath(); ctx.roundRect(s.x - wpx / 2, labelTop, wpx, 13, 6); ctx.fill();
   ctx.fillStyle = "#4a4266"; ctx.textAlign = "center";
   ctx.fillText(c.name, s.x, labelTop + 10);
+  if (isAsh && c.spinUntil && performance.now() < c.spinUntil) {
+    /* v2.12: hearts rising over a spinning Ash */
+    const prog = (performance.now() - c.spinT0) / 880;
+    ctx.font = `${Math.round(tw * .34)}px serif`;
+    ctx.textAlign = "center";
+    ctx.fillText("❤️", s.x - tw * .18, labelTop - 6 - prog * 10);
+    ctx.fillText("❤️", s.x + tw * .2, labelTop - 15 - prog * 6);
+  }
 }
 function isoDraw(t) {
   const ctx = isoCtx;
@@ -1174,7 +1244,12 @@ function isoUpdate(dt, t) {
   const a = isoChars.ash;
   const ax = j.x - .7, ay = j.y + .35, adx = ax - a.x, ady = ay - a.y, ad = Math.hypot(adx, ady);
   a.moving = false;
-  if (ad > .55) {
+  if (a.spinUntil && performance.now() < a.spinUntil) {
+    /* v2.12 happy spin: cycle the four facings in place, like town */
+    const spinRows = [2, 0, 1, 3];
+    a.row = spinRows[Math.floor((performance.now() - a.spinT0) / 110) % 4];
+    a.col = 1;
+  } else if (ad > .55) {
     const step = 3.9 * dt;
     a.x += adx / ad * Math.min(step, ad); a.y += ady / ad * Math.min(step, ad);
     isoFace(a, adx, ady, true); a.moving = true; a.col = Math.floor(t * 8) % 3;

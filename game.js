@@ -187,6 +187,7 @@ function blankSave() {
     owned: [], placed: {}, walls: {}, floors: {}, cars: [], activeCar: null, catchBag: {},
     tickets: 0, /* Arcade tickets (v2.6) */
     friends: {}, clock: 600, weather: null,
+    ash: { bond: 0, lastFedDay: -1, gifts: 0, day: 0, giftDay: -1, petDay: -1, petCount: 0 }, /* Ash care (v2.12) */
     lastDay: today(), daily: { quests: {}, bonus: false },
     stats: { visits: 0, waves: 0, dances: 0, drives: 0, chats: 0, purchases: 0, shifts: 0 },
     flags: {}
@@ -210,6 +211,7 @@ function load() {
     S.placed = d.placed || {}; S.walls = d.walls || {}; S.floors = d.floors || {};
     S.cars = d.cars || []; S.owned = d.owned || []; S.flags = d.flags || {}; S.catchBag = d.catchBag || {};
     S.friends = d.friends || {};
+    S.ash = Object.assign(blankSave().ash, d.ash || {}); /* v2.12: old saves get Ash defaults (bond 0) */
     /* shared wallet (v0.6): town and My Rooms use ONE coin purse */
     try {
       var w = JSON.parse(localStorage.getItem("yoworld-wallet") || "null");
@@ -568,6 +570,107 @@ function petAsh() {
   burst(ash.x, ash.y - .08, "#ff5c8a", 8);
   sfx("pop");
   if (now() - ash.petAt > 10000) { ash.petAt = now(); addXP(2); }
+  ashPetBond(); /* v2.12: a little bond too — capped per day, below */
+}
+
+/* ---------------- ASH CARE (v2.12) ----------------
+   Ash has a bond of his own now, kept in S.ash inside the town save
+   (never a new save key): { bond, lastFedDay, gifts, day, giftDay,
+   petDay, petCount }. "Day" is the IN-GAME day — the town clock
+   (v2.5) runs ~10 real minutes per day, and S.ash.day counts the
+   midnights the clock has wrapped past (see updateActors). Bond
+   tiers mirror the NPC friendship tiers (10 / 30 / 60) and scale
+   the feeding XP and the stick gifts. Feeding uses the Kitchen
+   fridge's own snacks — the same SNACKS list My Rooms serves. */
+var ASH_TREATS = ["a cheese stick 🧀", "a cookie 🍪", "an apple 🍎", "a leftover slice of pizza 🍕"];
+var ashGiftRun = null; /* a stick delivery in progress (runtime only) */
+function ashTier() { var b = (S.ash && S.ash.bond) || 0; return b >= 60 ? 3 : b >= 30 ? 2 : b >= 10 ? 1 : 0; }
+function ashTierName() { return ["New pup", "Friendly", "Friend", "Best friend"][ashTier()]; }
+function addAshBond(n) {
+  var before = ashTier();
+  S.ash.bond = Math.min(100, ((S.ash && S.ash.bond) || 0) + n);
+  var after = ashTier();
+  if (after > before && after === 2) { toast("Ash is now your Friend! ❤️🐾"); chatLine("Ash", "is now your Friend! ❤️"); }
+  if (after > before && after >= 3) { toast("Ash is now your Best friend! ❤️🐾✨"); chatLine("Ash", "is now your Best friend! ❤️"); spawnEmote(ash, "💖"); }
+  save();
+}
+/* The happy spin: drawAsh cycles his four facings while spinUntil
+   lasts (with a little hop), and the follow code holds him in place
+   — it reads as a joyful turn, not a glitch. */
+function ashSpin() {
+  ash.spinT0 = now(); ash.spinUntil = now() + 880; /* two full turns */
+  spawnEmote(ash, "❤️");
+  setTimeout(function () { spawnEmote(ash, "❤️"); }, 320);
+  if (ashTier() >= 3) setTimeout(function () { spawnEmote(ash, "💖"); }, 160); /* Best friends get the sparkle treatment */
+}
+function feedAsh() {
+  if (S.ash.lastFedDay === S.ash.day) {
+    toast("Ash is full — he already had his treat today 🐶");
+    say("Ash", "*happy panting* 🐾", ash.x, ash.y - .12);
+    sfx("error");
+    return;
+  }
+  var tier = ashTier();
+  var xpGain = 4 + tier * 2;
+  var treat = pick(ASH_TREATS);
+  S.ash.lastFedDay = S.ash.day;
+  addAshBond(6);
+  addXP(xpGain);
+  ashSpin();
+  spawnEmote(ash, "🍖");
+  say("Ash", "Woof woof! 🍖", ash.x, ash.y - .12);
+  burst(ash.x, ash.y - .08, "#ffc247", 10);
+  sfx("pop");
+  toast("You fed Ash " + treat + " (+" + xpGain + " XP · Ash bond " + S.ash.bond + "❤️)");
+  save();
+}
+/* Petting adds a little bond — at most 3 times per in-game day, so
+   it can't be farmed — and sometimes earns a happy spin. */
+function ashPetBond() {
+  if (S.ash.petDay !== S.ash.day) { S.ash.petDay = S.ash.day; S.ash.petCount = 0; }
+  if (S.ash.petCount >= 3) return;
+  S.ash.petCount++;
+  addAshBond(1);
+  if (Math.random() < .3) ashSpin();
+  save();
+}
+/* Stick gifts: once in a while — checked when you arrive somewhere
+   and when the clock rolls into a new day, never twice in one
+   in-game day — Ash trots right up to you carrying a stick (drawn
+   at his mouth by drawAsh while ashGiftRun lasts) and drops it:
+   coins or XP, scaled by his bond tier. */
+function maybeAshGift(fromRollover) {
+  if (!S.started || ashGiftRun) return;
+  if (S.ash.giftDay === S.ash.day) return;
+  if (Math.random() > (fromRollover ? .3 : .18)) return;
+  S.ash.giftDay = S.ash.day; /* the day is claimed up front — no double-fires */
+  S.ash.gifts = (S.ash.gifts || 0) + 1;
+  ashGiftRun = { t0: now() };
+  save();
+}
+function deliverAshGift() {
+  ashGiftRun = null;
+  var tier = ashTier();
+  say("Ash", "Woof! Look what I found! 🪵", ash.x, ash.y - .12);
+  spawnEmote(ash, "🪵");
+  burst(ash.x, ash.y - .08, "#ffc247", 12);
+  sfx("coin");
+  if (Math.random() < .5) {
+    var c = 15 + tier * 10;
+    S.coins += c; updateHud();
+    toast("Ash brought you a stick! +" + c + " coins 🪵");
+  } else {
+    var x = 6 + tier * 3;
+    toast("Ash brought you a stick! +" + x + " XP 🪵");
+    addXP(x);
+  }
+  ashSpin();
+  save();
+}
+function ashDayRollover() {
+  S.ash.day = (S.ash.day || 0) + 1;
+  save();
+  maybeAshGift(true);
 }
 
 /* Buildings (v1.1): enterable storefronts on the Downtown street */
@@ -1714,8 +1817,16 @@ function drawAsh(x, y, s, t) {
   if (!ashImg || !ashImg.complete || !ashImg.naturalWidth) { drawAshFlat(x, y, s, t); return; }
   var face = ash.face || "down";
   var sitting = player.action === "sit" && !player.moving;
+  var spinning = ash.spinUntil && now() < ash.spinUntil;
   var row, col;
-  if (sitting) {
+  if (spinning) {
+    /* v2.12 happy spin: cycle the four facings at 110ms a quarter —
+       walk rows all the way round, so he visibly turns full circle */
+    var spinDirs = ["down", "right", "up", "left"];
+    face = spinDirs[Math.floor((now() - ash.spinT0) / 110) % 4];
+    row = face === "right" ? 0 : face === "up" ? 1 : face === "left" ? 3 : 2;
+    col = Math.floor((now() - ash.spinT0) / 110) % 3;
+  } else if (sitting) {
     if (face === "up") { row = 1; col = 3; }
     else if (face === "down") { row = 4; col = 2; }
     else if (face === "left") { row = 3; col = 3; }
@@ -1726,12 +1837,27 @@ function drawAsh(x, y, s, t) {
     col = ash.moving ? Math.floor(ash.walk * .45) % 3 : 0;
   }
   var D = 52 * s;
+  var hop = spinning ? Math.abs(Math.sin((now() - ash.spinT0) / 95)) * 3.5 * s : 0; /* v2.12: the spin hops */
   shadow(x, y + 2, 21 * s, .18);
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(ashImg, col * 32, row * 32, 32, 32, x - D / 2, y - D + 4 * s, D, D);
+  ctx.drawImage(ashImg, col * 32, row * 32, 32, 32, x - D / 2, y - D + 4 * s - hop, D, D);
   ctx.restore();
-  drawAshCollar(x, y, s, row, col);
+  drawAshCollar(x, y - hop, s, row, col);
+  if (ashGiftRun) {
+    /* v2.12: the stick he's carrying, held at his mouth */
+    var mx = x + 2 * s, my = y - 24 * s;
+    if (face === "right") { mx = x + 10 * s; my = y - 22 * s; }
+    else if (face === "left") { mx = x - 10 * s; my = y - 22 * s; }
+    else if (face === "up") { mx = x; my = y - 30 * s; }
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#8a5a2b"; ctx.lineWidth = 2.6 * s;
+    ctx.beginPath(); ctx.moveTo(mx - 7 * s, my + 3 * s); ctx.lineTo(mx + 7 * s, my - 3 * s); ctx.stroke();
+    ctx.strokeStyle = "#a4713f"; ctx.lineWidth = 1.6 * s;
+    ctx.beginPath(); ctx.moveTo(mx + 2 * s, my - 1 * s); ctx.lineTo(mx + 6 * s, my - 6 * s); ctx.stroke();
+    ctx.restore();
+  }
   ctx.fillStyle = "rgba(255,255,255,.85)";
   ctx.font = "700 " + Math.round(10 * s) + "px Nunito, sans-serif";
   ctx.textAlign = "center";
@@ -2783,7 +2909,13 @@ function updateParticles(dt) {
 var clockUiT = 0, clockSaveT = 0;
 function updateActors(dt) {
   /* the town clock + weather fronts advance with the world (v2.5) */
-  S.clock = clockMinutes() + dt * (1440 / DAY_LEN_MS);
+  var prevClockMin = clockMinutes();
+  S.clock = prevClockMin + dt * (1440 / DAY_LEN_MS);
+  /* v2.12: a new in-game day begins when the advance crosses 1440.
+     (Comparing normalised clock values instead would false-fire on
+     the first frame's tiny negative dt — the clock blips from 600
+     to 599.98 for one frame at loop start.) */
+  if (prevClockMin + dt * (1440 / DAY_LEN_MS) >= 1440) ashDayRollover();
   var phNow = phaseOf(clockMinutes());
   if (lastPhase === null) lastPhase = phNow;
   else if (phNow !== lastPhase) { var prevPh = lastPhase; lastPhase = phNow; onPhaseChange(phNow, prevPh); }
@@ -2828,9 +2960,12 @@ function updateActors(dt) {
      In iso rooms he steers around furniture (v1.5). */
   var aTx = player.x - .045, aTy = player.y + .022;
   if (player.action === "sit") { aTx = player.x + .05; aTy = player.y + .018; }
+  if (ashGiftRun) { aTx = player.x; aTy = player.y; } /* v2.12: a stick to deliver — right up to you */
   var adx = aTx - ash.x, ady = aTy - ash.y;
   var ad = Math.sqrt(adx * adx + ady * ady);
-  if (ad > .012) {
+  if (ash.spinUntil && now() < ash.spinUntil) {
+    ash.moving = false; /* v2.12: mid happy-spin — he stays put */
+  } else if (ad > .012) {
     var aStep = Math.min(ad, .00055 * dt);
     var anx = ash.x + adx / ad * aStep, any = ash.y + ady / ad * aStep;
     if (!isIso() || !blockedAt(anx, any)) { ash.x = anx; ash.y = any; }
@@ -2843,6 +2978,7 @@ function updateActors(dt) {
     ash.face = Math.abs(asdx) > Math.abs(asdy) ? (asdx > 0 ? "right" : "left") : (asdy > 0 ? "down" : "up");
   } else {
     ash.moving = false;
+    if (ashGiftRun) deliverAshGift(); /* v2.12: he made it — the stick is dropped */
   }
 
   var p = PLACES[S.place];
@@ -3150,8 +3286,9 @@ stage.addEventListener("contextmenu", function (e) {
     return;
   }
   if (distPx(ash, px) < 54 * k + 14) {
-    openCtx(e.clientX, e.clientY, "🐶 Ash", [
+    openCtx(e.clientX, e.clientY, "🐶 Ash · " + ashTierName() + (S.ash.bond ? " · " + S.ash.bond + "❤️" : ""), [
       { label: "🐾 Pet Ash", fn: petAsh },
+      { label: "🍖 Feed Ash", fn: feedAsh },
       { label: "❤️ Love", fn: function () { spawnEmote(ash, "❤️"); petAsh(); } }
     ]);
     return;
@@ -3466,6 +3603,7 @@ function goTo(place) {
   }
   qTick("visit3");
   if (place === "home") maybeVisitor(); /* a Friend may drop by (v2.2) */
+  maybeAshGift(false); /* v2.12: Ash may have found a stick */
   if (place === "bank") { /* daily allowance hint, once a day (v1.8) */
     rollDay();
     if (!S.daily.bonus && !S.flags["bankHint_" + today()]) {
@@ -4257,6 +4395,7 @@ $("#startBtn").onclick = function () {
    CREDITS_MD is CREDITS.md embedded verbatim so the LPC sprite
    attributions are readable without leaving the game. */
 var VERSIONS = [
+  { v: "2.12.0", t: "Ash care", n: "Ash has a bond of his own now. Right-click him and Feed Ash — a fridge snack, once per in-game day — or feed him from the My Rooms Kitchen (grab a snack from the fridge, then click Ash to share it). Feeding and petting grow his bond through the same tiers as your town friendships (Friendly, Friend, Best friend), and he does a happy spin with hearts every time he's fed — Best friends get extra sparkle. And now and then, when you arrive somewhere or a new day rolls in, Ash trots up carrying a stick and drops it at your feet for coins or XP — the better your bond, the better the gift. His bond lives in your town save, so it follows you between town and rooms." },
   { v: "2.11.1", t: "Yard photos", n: "The Yard takes photos now. Photo mode's Save photo button used to wave you indoors — the Yard is a CSS scene with no canvas to rasterise — but now the game captures the Yard itself into the same framed BugzVille PNG as the indoor rooms, white border and watermark included. Rain, snow and night shots included, whatever the sky is doing. Nothing else changed: the Yard is still the same CSS scene it always was." },
   { v: "2.11.0", t: "The catch-up release", n: "Everything since the auto-update release, packaged: the main menu (Play / Continue, this Version History, Credits) and the cosmetics patch (accessories measured onto your head, Ash's collar fixed in town and My Rooms, cosmetics out of the Decorate drawers). The Windows installer ships with this release — it is built on a real Windows runner by the repo's GitHub Actions workflow, the route that also delivered the v2.9.0 installer after the local build machine's Wine setup stalled. And this is the first newer release a v2.9.0 install can pull down by itself: if you are reading this on 2.9.0, check for the purple banner." },
   { v: "2.10.1", t: "Cosmetics patch", n: "Accessories sit ON your head now: every Closet wearable (Headphones, Gold Crown, Pixel Shades, Star Halo, Flower Crown, Party Hat, and the rest) was re-anchored to the sprite's actual head — measured off the sprite sheets, for every facing. Ash's red collar got the same treatment in town and My Rooms, where it used to lie across his back like a plank; it hugs his neck now, gold tag and all. My Rooms name tags stopped floating and sit just above each head. And cosmetics are Closet-only: they no longer appear in any Decorate drawer, and if an old save had one placed as decor it is handed back to your Closet, never deleted." },
