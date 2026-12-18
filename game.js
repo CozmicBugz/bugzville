@@ -44,12 +44,13 @@ var PLACES = {
   cafe:         { name: "Café",         kind: "indoor",  theme: "cafe",   n: 4, wx: [.20, .80] },
   club:         { name: "Club",         kind: "indoor",  theme: "club",   n: 8, wx: [.16, .84] },
   arcade:       { name: "Arcade",       kind: "indoor",  theme: "arcade", n: 5, wx: [.16, .84] },
+  petshop:      { name: "Pet Shop",     kind: "indoor",  theme: "petshop", n: 3, wx: [.16, .84] },
   bank:         { name: "Bank",         kind: "indoor",  theme: "bank",   n: 3, wx: [.25, .75] },
   mia:          { name: "Mia's House",  kind: "indoor",  theme: "home",   n: 1, wx: [.30, .70] },
   leo:          { name: "Leo's House",  kind: "indoor",  theme: "home",   n: 1, wx: [.30, .70] }
 };
-var PLACE_ORDER = ["downtown", "neighborhood", "home", "garage", "market", "bank", "park", "beach", "cafe", "club", "arcade"];
-var PLACE_ICON = { downtown: "🏙️", neighborhood: "🏘️", home: "🏠", garage: "🚗", market: "🛒", bank: "🏦", park: "🌳", beach: "🏖️", cafe: "☕", club: "🪩", arcade: "🕹️" };
+var PLACE_ORDER = ["downtown", "neighborhood", "home", "garage", "market", "bank", "park", "beach", "cafe", "club", "arcade", "petshop"];
+var PLACE_ICON = { downtown: "🏙️", neighborhood: "🏘️", home: "🏠", garage: "🚗", market: "🛒", bank: "🏦", park: "🌳", beach: "🏖️", cafe: "☕", club: "🪩", arcade: "🕹️", petshop: "🐾" };
 
 var ITEMS = [
   { id: "sofa-pink",   n: "Pink Sofa",       cat: "furniture", price: 180,  ic: "🛋️", kind: "sofa",    c: "#ff9ec4", desc: "Seat 2. Very sit-able." },
@@ -187,7 +188,8 @@ function blankSave() {
     owned: [], placed: {}, walls: {}, floors: {}, cars: [], activeCar: null, catchBag: {},
     tickets: 0, /* Arcade tickets (v2.6) */
     friends: {}, clock: 600, weather: null,
-    ash: { bond: 0, lastFedDay: -1, gifts: 0, day: 0, giftDay: -1, petDay: -1, petCount: 0 }, /* Ash care (v2.12) */
+    ash: { bond: 0, lastFedDay: -1, gifts: 0, day: 0, giftDay: -1, petDay: -1, petCount: 0,
+           pet: { treats: 0, ball: false, collars: ["red"], collar: "red", ballDay: -1, ballCount: 0 } }, /* Ash care (v2.12); Pet Shop goods (v2.13) live in ash.pet */
     lastDay: today(), daily: { quests: {}, bonus: false },
     stats: { visits: 0, waves: 0, dances: 0, drives: 0, chats: 0, purchases: 0, shifts: 0 },
     flags: {}
@@ -212,6 +214,10 @@ function load() {
     S.cars = d.cars || []; S.owned = d.owned || []; S.flags = d.flags || {}; S.catchBag = d.catchBag || {};
     S.friends = d.friends || {};
     S.ash = Object.assign(blankSave().ash, d.ash || {}); /* v2.12: old saves get Ash defaults (bond 0) */
+    S.ash.pet = Object.assign(blankSave().ash.pet, (d.ash && d.ash.pet) || {}); /* v2.13: pre-Pet-Shop saves get red collar, no ball, 0 treats */
+    if (!Array.isArray(S.ash.pet.collars) || !S.ash.pet.collars.length) S.ash.pet.collars = ["red"];
+    if (S.ash.pet.collars.indexOf("red") < 0) S.ash.pet.collars.unshift("red"); /* red is free, always owned */
+    if (S.ash.pet.collars.indexOf(S.ash.pet.collar) < 0) S.ash.pet.collar = "red";
     /* shared wallet (v0.6): town and My Rooms use ONE coin purse */
     try {
       var w = JSON.parse(localStorage.getItem("yoworld-wallet") || "null");
@@ -640,7 +646,7 @@ function ashPetBond() {
    at his mouth by drawAsh while ashGiftRun lasts) and drops it:
    coins or XP, scaled by his bond tier. */
 function maybeAshGift(fromRollover) {
-  if (!S.started || ashGiftRun) return;
+  if (!S.started || ashGiftRun || ballRun) return;
   if (S.ash.giftDay === S.ash.day) return;
   if (Math.random() > (fromRollover ? .3 : .18)) return;
   S.ash.giftDay = S.ash.day; /* the day is claimed up front — no double-fires */
@@ -673,13 +679,99 @@ function ashDayRollover() {
   maybeAshGift(true);
 }
 
+/* ---------------- PET SHOP GOODS (v2.13) ----------------
+   Everything the Pet Shop sells lives in S.ash.pet inside the town
+   save (never a new save key): premium-treat count, the fetch ball,
+   and Ash's collar colours (owned list + the one he's wearing).
+   Red is the default and stays free forever. The collar palette is
+   the single source for every renderer — town drawAshCollar and
+   drawAshFlat read collarDef(); My Rooms keeps a mirrored copy in
+   script.js (separate page) reading the same save field. */
+var COLLAR_COLORS = {
+  red:    { n: "Red",    band: "#e5484d", shade: "rgba(120,20,28,.55)",  price: 0 },
+  blue:   { n: "Blue",   band: "#3f7fbf", shade: "rgba(18,48,105,.55)",  price: 40 },
+  green:  { n: "Green",  band: "#2faf7d", shade: "rgba(12,80,52,.55)",   price: 40 },
+  purple: { n: "Purple", band: "#8a5cff", shade: "rgba(52,26,120,.55)",  price: 40 },
+  gold:   { n: "Gold",   band: "#f0a613", shade: "rgba(146,97,26,.55)",  price: 40 }
+};
+var COLLAR_ORDER = ["red", "blue", "green", "purple", "gold"];
+var TREAT_PRICE = 25, BALL_PRICE = 60;
+function petState() {
+  if (!S.ash.pet) S.ash.pet = blankSave().ash.pet;
+  return S.ash.pet;
+}
+function collarDef() { return COLLAR_COLORS[petState().collar] || COLLAR_COLORS.red; }
+/* A Gourmet Biscuit from the Pet Shop: double the bond and XP of a
+   fridge-snack feed, and it still counts as the day's one feed. */
+function feedAshPremium() {
+  var pet = petState();
+  if (pet.treats <= 0) { toast("No Gourmet Biscuits left — the Pet Shop sells them 🦴"); sfx("error"); return; }
+  if (S.ash.lastFedDay === S.ash.day) {
+    toast("Ash is full — he already had his treat today 🐶");
+    say("Ash", "*happy panting* 🐾", ash.x, ash.y - .12);
+    sfx("error");
+    return;
+  }
+  var tier = ashTier();
+  var xpGain = (4 + tier * 2) * 2;
+  pet.treats--;
+  S.ash.lastFedDay = S.ash.day;
+  addAshBond(12);
+  addXP(xpGain);
+  ashSpin();
+  spawnEmote(ash, "🦴");
+  say("Ash", "Woof woof!! 🦴✨", ash.x, ash.y - .12);
+  burst(ash.x, ash.y - .08, "#ffc247", 12);
+  sfx("pop");
+  toast("You fed Ash a Gourmet Biscuit 🦴 (+" + xpGain + " XP · Ash bond " + S.ash.bond + "❤️)");
+  save();
+}
+/* Fetch (v2.13): throw the ball and Ash chases it down, picks it up
+   (drawn at his mouth by drawAsh, like the stick) and brings it
+   back. The follow code in updateActors steers him: phase "fly"
+   (the ball is in the air — he runs to the landing spot), "fetch"
+   (arrived — pick it up), "return" (carry it back to the player).
+   +1 bond per fetch, capped at 3 per in-game day like petting. */
+var ballRun = null; /* a fetch in progress (runtime only) */
+function throwBall() {
+  var pet = petState();
+  if (!pet.ball) { toast("Ash needs a ball first — the Pet Shop sells one 🎾"); sfx("error"); return; }
+  if (ballRun || ashGiftRun) { toast("Ash is already chasing something! 🐶"); sfx("error"); return; }
+  var dir = { down: [0, .17], up: [0, -.17], left: [-.17, 0], right: [.17, 0] }[player.face || "down"];
+  var tx = clamp(player.x + dir[0] + rnd(-.03, .03), .06, .94);
+  var ty = clamp(player.y + dir[1] + rnd(-.02, .02), .06, .94);
+  if (isIso() && blockedAt(tx, ty)) { tx = clamp(player.x + dir[0] * .45, .06, .94); ty = clamp(player.y + dir[1] * .45, .06, .94); }
+  ballRun = { phase: "fly", x: tx, y: ty, fx: player.x, fy: player.y, t0: now() };
+  say(S.player.name, "Fetch, Ash! 🎾", player.x, player.y - .12);
+  sfx("pop");
+}
+function deliverBall() {
+  ballRun = null;
+  var pet = petState();
+  say("Ash", "Woof! 🎾", ash.x, ash.y - .12);
+  spawnEmote(ash, "🎾");
+  burst(ash.x, ash.y - .08, "#b8e62e", 10);
+  sfx("coin");
+  if (pet.ballDay !== S.ash.day) { pet.ballDay = S.ash.day; pet.ballCount = 0; }
+  if (pet.ballCount < 3) {
+    pet.ballCount++;
+    addAshBond(1);
+    toast("Ash fetched the ball! 🎾 (Ash bond " + S.ash.bond + "❤️)");
+  } else {
+    toast("Ash fetched the ball! 🎾");
+  }
+  if (Math.random() < .4) ashSpin();
+  save();
+}
+
 /* Buildings (v1.1): enterable storefronts on the Downtown street */
 var BUILDINGS = [
-  { place: "cafe",   x: .13, icon: "☕", name: "Café",   color: "#a4713f" },
-  { place: "market", x: .32, icon: "🛒", name: "Market", color: "#3f7fbf" },
-  { place: "arcade", x: .50, icon: "🕹️", name: "Arcade", color: "#e0326b" },
-  { place: "bank",   x: .68, icon: "🏦", name: "Bank",   color: "#5d6b82" },
-  { place: "club",   x: .87, icon: "🪩", name: "Club",   color: "#7757c9" }
+  { place: "cafe",    x: .08,  icon: "☕", name: "Café",     color: "#a4713f" },
+  { place: "market",  x: .235, icon: "🛒", name: "Market",   color: "#3f7fbf" },
+  { place: "petshop", x: .39,  icon: "🐾", name: "Pet Shop", color: "#2faf7d" },
+  { place: "arcade",  x: .545, icon: "🕹️", name: "Arcade",   color: "#e0326b" },
+  { place: "bank",    x: .70,  icon: "🏦", name: "Bank",     color: "#5d6b82" },
+  { place: "club",    x: .855, icon: "🪩", name: "Club",     color: "#7757c9" }
 ];
 /* Houses (v1.2): three of the Neighborhood houses are real, enterable homes */
 var HOUSES = [
@@ -932,7 +1024,20 @@ function makeNPCs(place) {
   }
   var npcCount = p.n;
   if (nightNow) npcCount = place === "club" ? Math.min(10, p.n + 2) : (p.kind === "outdoor" ? 2 : p.n);
-  for (var i = 0; i < npcCount; i++) {
+  var startI = 0;
+  if (place === "petshop") {
+    /* Poppy keeps the Pet Shop (v2.13): she minds the counter and
+       greets you at the door; the rest of the count are shoppers */
+    npcs.push({
+      id: "shopkeeper", name: "Poppy",
+      x: .5, y: .12, tx: .5, ty: .12, moving: false, wait: 2000, walk: 0,
+      skin: "#f2dcc9", hair: "#b5452b", shirt: "#ff8a4c",
+      hairStyle: "bun",
+      action: null, actionT: 0, chatT: 9000, shopkeeper: true
+    });
+    startI = 1;
+  }
+  for (var i = startI; i < npcCount; i++) {
     var look = NPC_LOOKS[(i + place.length) % NPC_LOOKS.length];
     var x = rnd(p.wx[0], p.wx[1]), y = rnd(.46, .84);
     var npcName = NPC_NAMES[(i + place.length * 3) % NPC_NAMES.length];
@@ -963,6 +1068,12 @@ function findSeat(n) {
 }
 function npcDecide(n) {
   var p = PLACES[S.place];
+  if (n.shopkeeper) { /* Poppy stays behind her counter (v2.13) */
+    n.mode = "roam";
+    setActorTarget(n, rnd(.38, .62), rnd(.07, .16));
+    n.moving = true;
+    return;
+  }
   var r = Math.random();
   if (r < .38) {
     var seat = findSeat(n);
@@ -1042,7 +1153,7 @@ function drawAshFlat(x, y, s, t) {
   ctx.moveTo(x + 9 * s, y - 30 * s); ctx.lineTo(x + 13 * s, y - 38 * s); ctx.lineTo(x + 16 * s, y - 29 * s);
   ctx.closePath(); ctx.fill();
   ellipse(x + 18 * s, y - 25 * s, 1.8 * s, 1.8 * s, "#fff");
-  ctx.fillStyle = "#e5484d"; ctx.fillRect(x + 8 * s, y - 18 * s, 12 * s, 3.6 * s);
+  ctx.fillStyle = collarDef().band; ctx.fillRect(x + 8 * s, y - 18 * s, 12 * s, 3.6 * s); /* v2.13: worn colour, flat fallback too */
   ctx.fillStyle = "rgba(255,255,255,.85)";
   ctx.font = "700 " + Math.round(10 * s) + "px Nunito, sans-serif";
   ctx.textAlign = "center";
@@ -1240,6 +1351,23 @@ function arcadeCabAt(p) {
   if (S.place !== "arcade") return null;
   for (var i = 0; i < ARCADE_CABS.length; i++)
     if (distPx(ARCADE_CABS[i], p) < 58 * (W / 900) + 12) return ARCADE_CABS[i];
+  return null;
+}
+
+/* ---------------- THE PET SHOP (v2.13) ----------------
+   Downtown's sixth storefront: an iso room where Poppy minds a
+   counter and two shelves of pet goods. Clicking the counter (or
+   either shelf) opens the Pet Shop sheet — treats, the fetch ball
+   and collar colours, all paid from the shared wallet. */
+var PETSHOP_PROPS = [
+  { id: "shelfL",  x: .14, y: .30, icon: "🦴", name: "Treat Shelf",      r: 58 },
+  { id: "counter", x: .50, y: .20, icon: "🐾", name: "Pet Shop Counter", r: 105 },
+  { id: "shelfR",  x: .86, y: .30, icon: "🎾", name: "Toy Shelf",        r: 58 }
+];
+function petshopPropAt(p) {
+  if (S.place !== "petshop") return null;
+  for (var i = 0; i < PETSHOP_PROPS.length; i++)
+    if (distPx(PETSHOP_PROPS[i], p) < PETSHOP_PROPS[i].r * (W / 900) + 12) return PETSHOP_PROPS[i];
   return null;
 }
 var arc = { game: null, timers: [], raf: 0, over: false, score: 0 };
@@ -1449,6 +1577,83 @@ function buildPrizes() {
       save(); sfx("ching"); burst(.5, .5, "#ffc247", 14);
       toast(it.n + " is yours! 🎁");
       buildPrizes();
+    };
+  });
+}
+
+/* the Pet Shop sheet (v2.13): coins in, Ash goods out. Treats are a
+   consumable count (repeat buys), the ball is own-once, and collars
+   are own-once each — buying one puts it straight on Ash, and owned
+   colours can be re-worn from here for free. Red is always free. */
+function buildPetShop() {
+  var pet = petState();
+  var html = '<p class="hint">Poppy beams at Ash. "Everything here is for him." You have <b>' + fmt(S.coins) + "</b> coins — " +
+    "🦴 <b>" + pet.treats + "</b> Gourmet Biscuit" + (pet.treats === 1 ? "" : "s") + " in your pocket" +
+    (pet.ball ? ", a 🎾 Fetch Ball" : "") + ", and Ash is wearing his <b>" + collarDef().n + "</b> collar.</p>";
+  html += '<div class="section-t">For Ash</div><div class="grid">';
+  /* premium treats — repeatable */
+  html += '<div class="item">' +
+    '<div class="thumb">🦴</div>' +
+    '<div class="nm">Gourmet Biscuit</div>' +
+    '<div class="ds">A premium treat. Feeding Ash one gives <b>double</b> the bond and XP of a fridge snack — and still counts as his one feed for the day. You have <b>' + pet.treats + "</b>.</div>" +
+    '<div class="row">' + money(TREAT_PRICE) +
+    '<button class="buy" data-pet-treat="1"' + (S.coins < TREAT_PRICE ? " disabled" : "") + ">Buy</button></div></div>";
+  /* the fetch ball — own once */
+  html += '<div class="item ' + (pet.ball ? "owned" : "") + '">' +
+    '<div class="thumb">🎾</div>' +
+    '<div class="nm">Fetch Ball</div>' +
+    '<div class="ds">Unlocks <b>🎾 Throw Ball</b> on Ash\'s right-click menu. He chases it down and brings it back — +1 bond per fetch, up to 3 a day.</div>' +
+    '<div class="row">' + money(BALL_PRICE) +
+    '<button class="buy" data-pet-ball="1"' + ((pet.ball || S.coins < BALL_PRICE) ? " disabled" : "") + ">" + (pet.ball ? "Owned" : "Buy") + "</button></div></div>";
+  html += "</div>";
+  /* collar colours — own once each, wear from here */
+  html += '<div class="section-t">Collar colours</div><div class="grid">';
+  html += COLLAR_ORDER.map(function (id) {
+    var c = COLLAR_COLORS[id];
+    var ownedC = pet.collars.indexOf(id) >= 0;
+    var wearing = pet.collar === id;
+    var btn;
+    if (wearing) btn = '<button class="buy" data-pet-collar="' + id + '" disabled>Wearing</button>';
+    else if (ownedC) btn = '<button class="buy" data-pet-collar="' + id + '">Wear</button>';
+    else btn = '<button class="buy" data-pet-collar="' + id + '"' + (S.coins < c.price ? " disabled" : "") + ">Buy</button>";
+    return '<div class="item ' + (wearing ? "owned" : "") + '">' +
+      '<div class="thumb" style="background:linear-gradient(150deg,' + c.band + "," + c.band + ')">🐶</div>' +
+      '<div class="nm">' + c.n + " Collar</div>" +
+      '<div class="ds">' + (id === "red" ? "The classic. Always free, always his." : "Ash's collar, in " + c.n.toLowerCase() + " — shows everywhere he goes, town and My Rooms alike.") + "</div>" +
+      '<div class="row">' + (id === "red" ? '<span class="price">Free</span>' : money(c.price)) + btn + "</div></div>";
+  }).join("");
+  html += '</div><p class="hint">Buying a collar puts it straight on Ash. Switch between the colours you own any time — here, for free.</p>';
+  $("#sheetBody").innerHTML = html;
+  function petBuy(price, apply, label) {
+    if (S.coins < price) { toast("Not enough coins"); sfx("error"); return; }
+    S.coins -= price; S.stats.purchases++;
+    apply();
+    addXP(Math.max(4, Math.round(price / 25)));
+    updateHud(); save(); sfx("ching");
+    burst(.5, .55, "#ffc247", 18);
+    toast(label);
+    buildPetShop();
+  }
+  var tb = $("#sheetBody [data-pet-treat]");
+  if (tb) tb.onclick = function () {
+    petBuy(TREAT_PRICE, function () { petState().treats++; }, "Bought a Gourmet Biscuit 🦴");
+  };
+  var bb = $("#sheetBody [data-pet-ball]");
+  if (bb) bb.onclick = function () {
+    if (petState().ball) { toast("Ash already has his ball 🎾"); return; }
+    petBuy(BALL_PRICE, function () { petState().ball = true; }, "Bought the Fetch Ball 🎾 — right-click Ash to throw it!");
+  };
+  $$("#sheetBody [data-pet-collar]").forEach(function (b) {
+    b.onclick = function () {
+      var id = b.dataset.petCollar, c = COLLAR_COLORS[id], p2 = petState();
+      if (!c || p2.collar === id) return;
+      if (p2.collars.indexOf(id) >= 0) { /* already owned — just wear it */
+        p2.collar = id; save(); sfx("pop");
+        toast("Ash is wearing his " + c.n + " collar now 🐶");
+        buildPetShop();
+        return;
+      }
+      petBuy(c.price, function () { petState().collars.push(id); petState().collar = id; }, "Bought the " + c.n + " Collar — Ash is wearing it! 🐶");
     };
   });
 }
@@ -1789,14 +1994,15 @@ function drawAshCollar(x, y, s, row, col) {
   else if (row === 4 && col === 2) { pts = [[12.5, 22.5], [19.5, 22.5]]; tag = [16, 25.5]; } /* sitting front */
   else if (row === 4) { pts = [[12.5, 21], [19.5, 21]]; tag = [16, 24]; }                    /* front idle */
   else { pts = [[12.5, 20.5], [19.5, 20.5]]; tag = [16, 23.8]; }       /* front walk */
+  var cd = collarDef(); /* v2.13: the colour Ash is wearing (red by default) */
   ctx.save();
-  ctx.strokeStyle = "#e5484d"; ctx.lineCap = "round";
+  ctx.strokeStyle = cd.band; ctx.lineCap = "round";
   ctx.lineWidth = 2.7 * u;
   ctx.beginPath();
   ctx.moveTo(ox + pts[0][0] * u, oy + pts[0][1] * u);
   ctx.lineTo(ox + pts[1][0] * u, oy + pts[1][1] * u);
   ctx.stroke();
-  ctx.strokeStyle = "rgba(120,20,28,.55)"; ctx.lineWidth = 1 * u;
+  ctx.strokeStyle = cd.shade; ctx.lineWidth = 1 * u;
   ctx.beginPath();
   ctx.moveTo(ox + pts[0][0] * u, oy + (pts[0][1] + 1.6) * u);
   ctx.lineTo(ox + pts[1][0] * u, oy + (pts[1][1] + 1.6) * u);
@@ -1856,6 +2062,20 @@ function drawAsh(x, y, s, t) {
     ctx.beginPath(); ctx.moveTo(mx - 7 * s, my + 3 * s); ctx.lineTo(mx + 7 * s, my - 3 * s); ctx.stroke();
     ctx.strokeStyle = "#a4713f"; ctx.lineWidth = 1.6 * s;
     ctx.beginPath(); ctx.moveTo(mx + 2 * s, my - 1 * s); ctx.lineTo(mx + 6 * s, my - 6 * s); ctx.stroke();
+    ctx.restore();
+  }
+  if (ballRun && ballRun.phase === "return") {
+    /* v2.13: the fetched ball, carried at his mouth like the stick */
+    var bx2 = x + 2 * s, by2 = y - 23 * s;
+    if (face === "right") { bx2 = x + 11 * s; by2 = y - 21 * s; }
+    else if (face === "left") { bx2 = x - 11 * s; by2 = y - 21 * s; }
+    else if (face === "up") { bx2 = x; by2 = y - 29 * s; }
+    ctx.save();
+    ctx.fillStyle = "#c8e64a";
+    ctx.beginPath(); ctx.arc(bx2, by2, 5.2 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.3 * s;
+    ctx.beginPath(); ctx.arc(bx2 - 2.4 * s, by2, 3.4 * s, -.9, .9); ctx.stroke();
+    ctx.beginPath(); ctx.arc(bx2 + 2.4 * s, by2, 3.4 * s, Math.PI - .9, Math.PI + .9); ctx.stroke();
     ctx.restore();
   }
   ctx.fillStyle = "rgba(255,255,255,.85)";
@@ -1920,7 +2140,7 @@ function drawRoom(wall, floor) {
 /* --- Isometric interiors (v1.5): homes, Café, Market, Club ---
    Room coords (u,v in 0..1) project onto a diamond floor with two
    back walls. Everything in an iso place is positioned via posOf(). */
-var ISO_PLACES = { home: 1, mia: 1, leo: 1, cafe: 1, market: 1, club: 1, arcade: 1 };
+var ISO_PLACES = { home: 1, mia: 1, leo: 1, cafe: 1, market: 1, club: 1, arcade: 1, petshop: 1 };
 function isIso(place) { return !!ISO_PLACES[place || S.place]; }
 function isoGeom() {
   var hw = Math.min(W * .42, H * .60);
@@ -2049,6 +2269,23 @@ function drawIsoRoom(t) {
     ctx.fillText("A R C A D E", g.cx, g.ty - g.wh + 38);
     ctx.restore();
   }
+  if (theme === "petshop") {
+    /* a warm hanging sign + paw prints up the left wall (v2.13) */
+    ctx.save();
+    ctx.font = "900 " + Math.round(26 * (W / 900)) + "px Nunito, sans-serif"; ctx.textAlign = "center";
+    ctx.shadowColor = "#2faf7d"; ctx.shadowBlur = 12;
+    ctx.fillStyle = "#eafff5";
+    ctx.fillText("🐾 PET SHOP", g.cx, g.ty - g.wh + 36);
+    ctx.restore();
+    ctx.save();
+    ctx.font = Math.round(17 * (W / 900)) + "px serif"; ctx.textAlign = "center";
+    ctx.globalAlpha = .5;
+    for (var paw = 0; paw < 3; paw++) {
+      var pwp = isoToScreen(0, .30 + paw * .17);
+      ctx.fillText("🐾", pwp.x + 14, pwp.y - g.wh * (.42 + paw * .07));
+    }
+    ctx.restore();
+  }
   /* diamond-tile floor */
   var COLS = 10, ROWS = 8;
   for (var i = 0; i < COLS; i++) {
@@ -2062,6 +2299,47 @@ function drawIsoRoom(t) {
   }
   ctx.strokeStyle = shade(wall, -.28); ctx.lineWidth = 4;
   ctx.beginPath(); ctx.moveTo(topL.x, topL.y); ctx.lineTo(topC.x, topC.y); ctx.lineTo(topR.x, topR.y); ctx.stroke();
+  if (theme === "petshop") {
+    /* the counter + shelves stand on the floor too (v2.13, same
+       draw-after-floor rule as the Arcade cabinets) */
+    PETSHOP_PROPS.forEach(function (prop) {
+      var pp = isoToScreen(prop.x, prop.y);
+      var sc = W / 900;
+      if (prop.id === "counter") {
+        var cw2 = 190 * sc, ch2 = 54 * sc;
+        ctx.fillStyle = "rgba(0,0,0,.25)";
+        ctx.beginPath(); ctx.ellipse(pp.x, pp.y + 4, cw2 * .55, 9, 0, 0, 6.29); ctx.fill();
+        ctx.fillStyle = "#a4713f"; rr(pp.x - cw2 / 2, pp.y - ch2, cw2, ch2, 8); ctx.fill();
+        ctx.fillStyle = "#c98b53"; rr(pp.x - cw2 / 2, pp.y - ch2, cw2, ch2 * .26, 8); ctx.fill();
+        ctx.fillStyle = shade("#a4713f", -.25); rr(pp.x - cw2 / 2, pp.y - 12 * sc, cw2, 12 * sc, 6); ctx.fill();
+        ctx.font = Math.round(20 * sc) + "px serif"; ctx.textAlign = "center";
+        ctx.fillText("🦴", pp.x - cw2 * .32, pp.y - ch2 + 4);
+        ctx.fillText("🎾", pp.x, pp.y - ch2 + 4);
+        ctx.fillText("🧸", pp.x + cw2 * .32, pp.y - ch2 + 4);
+        ctx.font = Math.round(24 * sc) + "px serif";
+        ctx.fillText("🐾", pp.x, pp.y - ch2 * .38);
+        ctx.fillStyle = "#fff"; ctx.font = "800 " + Math.round(10.5 * sc) + "px Nunito, sans-serif";
+        ctx.fillText("Counter — click to shop", pp.x, pp.y - ch2 - 7);
+      } else {
+        var sw2 = 58 * sc, sh2 = 88 * sc;
+        ctx.fillStyle = "rgba(0,0,0,.25)";
+        ctx.beginPath(); ctx.ellipse(pp.x, pp.y + 4, sw2 * .6, 8, 0, 0, 6.29); ctx.fill();
+        ctx.fillStyle = "#8a5a30"; rr(pp.x - sw2 / 2, pp.y - sh2, sw2, sh2, 6); ctx.fill();
+        var goods = ["#ff8a4c", "#3ecfa0", "#6fb8ff", "#ffc247", "#ff5c8a", "#b8e62e"];
+        for (var sr = 0; sr < 3; sr++) {
+          ctx.fillStyle = "#a4713f"; ctx.fillRect(pp.x - sw2 / 2 + 3, pp.y - sh2 + 12 + sr * (sh2 * .3), sw2 - 6, 3);
+          for (var sb = 0; sb < 3; sb++) {
+            ctx.fillStyle = goods[(sr * 3 + sb + (prop.id === "shelfR" ? 2 : 0)) % goods.length];
+            ctx.fillRect(pp.x - sw2 / 2 + 7 + sb * (sw2 * .3), pp.y - sh2 + 12 + sr * (sh2 * .3) - 10, sw2 * .24, 10);
+          }
+        }
+        ctx.font = Math.round(18 * sc) + "px serif"; ctx.textAlign = "center";
+        ctx.fillText(prop.icon, pp.x, pp.y - sh2 + 2);
+        ctx.fillStyle = "#fff"; ctx.font = "800 " + Math.round(10.5 * sc) + "px Nunito, sans-serif";
+        ctx.fillText(prop.name, pp.x, pp.y - sh2 - 7);
+      }
+    });
+  }
   if (theme === "arcade") {
     /* cabinets draw AFTER the floor tiles (v2.6 fix): the back-row
        machines and the Prize Counter stand on the floor, not under it */
@@ -2103,6 +2381,11 @@ function blockedAt(u, v) {
   if (S.place === "arcade") { /* cabinets are solid (v2.6) */
     for (var ai = 0; ai < ARCADE_CABS.length; ai++)
       if (Math.abs(ARCADE_CABS[ai].x - u) < .075 && Math.abs(ARCADE_CABS[ai].y - v) < .07) return true;
+  }
+  if (S.place === "petshop") { /* counter + shelves are solid (v2.13) */
+    if (Math.abs(u - .50) < .17 && Math.abs(v - .20) < .055) return true;
+    if (Math.abs(u - .14) < .065 && Math.abs(v - .30) < .075) return true;
+    if (Math.abs(u - .86) < .065 && Math.abs(v - .30) < .075) return true;
   }
   var placed = S.placed[S.place] || [];
   for (var i = 0; i < placed.length; i++) {
@@ -2799,6 +3082,13 @@ function draw(t) {
     list.push({ t: "item", d: isp.d - (idef && idef.kind === "rug" ? .6 : 0), sp: isp, it: it });
   });
   npcs.forEach(function (n) { var nsp = posOf(n); list.push({ t: "npc", d: nsp.d, sp: nsp, n: n }); });
+  if (ballRun && ballRun.phase !== "return") { /* v2.13: the loose ball, in the air or waiting to be fetched */
+    var blp = ballRun.phase === "fly"
+      ? (function () { var pr = clamp((now() - ballRun.t0) / 480, 0, 1); return { x: lerp(ballRun.fx, ballRun.x, pr), y: lerp(ballRun.fy, ballRun.y, pr), arc: Math.sin(pr * Math.PI) }; })()
+      : { x: ballRun.x, y: ballRun.y, arc: 0 };
+    var bsp = posOf(blp);
+    list.push({ t: "ball", d: bsp.d, sp: bsp, arc: blp.arc });
+  }
   var asp = posOf(ash); list.push({ t: "ash", d: asp.d, sp: asp });
   var psp = posOf(player); list.push({ t: "player", d: psp.d, sp: psp });
   list.sort(function (a, b) { return a.d - b.d; });
@@ -2823,6 +3113,17 @@ function draw(t) {
       ctx.font = "800 " + Math.round(11 * k) + "px Nunito, sans-serif";
       ctx.textAlign = "center"; ctx.fillStyle = "rgba(27,20,48,.55)";
       ctx.fillText(n.name, o.sp.x, o.sp.y + 12 * k);
+    } else if (o.t === "ball") {
+      /* v2.13: tennis ball — arcs while thrown, sits on the ground waiting */
+      var bLift = (o.arc || 0) * 34 * k;
+      shadow(o.sp.x, o.sp.y + 2, 8 * k, .20);
+      ctx.save();
+      ctx.fillStyle = "#c8e64a";
+      ctx.beginPath(); ctx.arc(o.sp.x, o.sp.y - 5 * k - bLift, 6 * k, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.4 * k;
+      ctx.beginPath(); ctx.arc(o.sp.x - 3 * k, o.sp.y - 5 * k - bLift, 4.2 * k, -.9, .9); ctx.stroke();
+      ctx.beginPath(); ctx.arc(o.sp.x + 3 * k, o.sp.y - 5 * k - bLift, 4.2 * k, Math.PI - .9, Math.PI + .9); ctx.stroke();
+      ctx.restore();
     } else if (o.t === "ash") {
       drawAsh(o.sp.x, o.sp.y, k * 1.0, t);
     } else {
@@ -2961,6 +3262,11 @@ function updateActors(dt) {
   var aTx = player.x - .045, aTy = player.y + .022;
   if (player.action === "sit") { aTx = player.x + .05; aTy = player.y + .018; }
   if (ashGiftRun) { aTx = player.x; aTy = player.y; } /* v2.12: a stick to deliver — right up to you */
+  if (ballRun) { /* v2.13 fetch: chase the ball down, then bring it back */
+    if (ballRun.phase === "fly" && now() - ballRun.t0 > 480) ballRun.phase = "fetch";
+    if (ballRun.phase === "return") { aTx = player.x; aTy = player.y; }
+    else { aTx = ballRun.x; aTy = ballRun.y; }
+  }
   var adx = aTx - ash.x, ady = aTy - ash.y;
   var ad = Math.sqrt(adx * adx + ady * ady);
   if (ash.spinUntil && now() < ash.spinUntil) {
@@ -2979,6 +3285,8 @@ function updateActors(dt) {
   } else {
     ash.moving = false;
     if (ashGiftRun) deliverAshGift(); /* v2.12: he made it — the stick is dropped */
+    else if (ballRun && ballRun.phase === "fetch") { ballRun.phase = "return"; sfx("pop"); } /* v2.13: ball picked up */
+    else if (ballRun && ballRun.phase === "return") deliverBall(); /* v2.13: fetched! */
   }
 
   var p = PLACES[S.place];
@@ -3178,6 +3486,10 @@ stage.addEventListener("pointerdown", function (e) {
     return;
   }
 
+  /* 0.25) Pet Shop counter + shelves (v2.13): click to shop for Ash */
+  var propHit = petshopPropAt(px);
+  if (propHit) { openSheet("petshop"); return; }
+
   /* 0.5) Ash — he's a good boy (v0.7) */
   if (distPx({ x: ash.x, y: ash.y }, px) < 54 * k + 14) {
     petAsh();
@@ -3285,12 +3597,22 @@ stage.addEventListener("contextmenu", function (e) {
     ]);
     return;
   }
-  if (distPx(ash, px) < 54 * k + 14) {
-    openCtx(e.clientX, e.clientY, "🐶 Ash · " + ashTierName() + (S.ash.bond ? " · " + S.ash.bond + "❤️" : ""), [
-      { label: "🐾 Pet Ash", fn: petAsh },
-      { label: "🍖 Feed Ash", fn: feedAsh },
-      { label: "❤️ Love", fn: function () { spawnEmote(ash, "❤️"); petAsh(); } }
+  var propCtx = petshopPropAt(px);
+  if (propCtx) {
+    openCtx(e.clientX, e.clientY, propCtx.icon + " " + propCtx.name, [
+      { label: "🛒 Shop for Ash", fn: function () { openSheet("petshop"); } }
     ]);
+    return;
+  }
+  if (distPx(ash, px) < 54 * k + 14) {
+    var ashItems = [
+      { label: "🐾 Pet Ash", fn: petAsh },
+      { label: "🍖 Feed Ash", fn: feedAsh }
+    ];
+    if (petState().treats > 0) ashItems.push({ label: "🦴 Feed Premium Treat (" + petState().treats + ")", fn: feedAshPremium }); /* v2.13 */
+    if (petState().ball) ashItems.push({ label: "🎾 Throw Ball", fn: throwBall }); /* v2.13 */
+    ashItems.push({ label: "❤️ Love", fn: function () { spawnEmote(ash, "❤️"); petAsh(); } });
+    openCtx(e.clientX, e.clientY, "🐶 Ash · " + ashTierName() + (S.ash.bond ? " · " + S.ash.bond + "❤️" : ""), ashItems);
     return;
   }
   var bn = null, bd = Infinity;
@@ -3493,12 +3815,20 @@ function work() {
   toast("Worked a shift: +" + pay + " coins");
   sfx("coin"); qTick("coins2k");
 }
+var POPPY_LINES = [
+  "The Gourmet Biscuits? Ash's favourite. 🦴",
+  "A new collar colour would suit him so well! ✨",
+  "He's such a good boy. They all are. 🐶",
+  "The fetch ball — best 60 coins in town, promise. 🎾",
+  "Premium treats today? Someone's spoiled. ❤️",
+  "Click the counter whenever you're ready to shop 🐾"
+];
 function talkTo(n) {
   if (shift && n.pendingOrder) { serveOrder(n); return; }
   n.action = "wave"; n.actionT = 0;
   spawnEmote(n, "👋");
   if (!n.talkCd || now() > n.talkCd) { n.talkCd = now() + 30000; addFriend(n.name, 2); } /* friendship (v2.2) */
-  say(n.name, pick(REPLIES), n.x, n.y - .1);
+  say(n.name, n.shopkeeper ? pick(POPPY_LINES) : pick(REPLIES), n.x, n.y - .1);
   say(S.player.name, "Hi " + n.name + "!", player.x, player.y - .12);
   addXP(2); S.stats.waves++; qTick("wave5"); sfx("pop");
   setPlayerTarget(n.x + .06, n.y);
@@ -3579,6 +3909,7 @@ function goTo(place) {
   fishing = null;
   if (shift && shift.place !== place) { shift = null; npcs.forEach(function (n) { n.pendingOrder = null; }); }
   S.place = place;
+  ballRun = null; /* v2.13: a thrown ball stays behind — Ash keeps the ball itself, it's his */
   var p = PLACES[place];
   player.x = player.tx = (p.wx[0] + p.wx[1]) / 2;
   player.y = player.ty = .80;
@@ -3610,6 +3941,15 @@ function goTo(place) {
       S.flags["bankHint_" + today()] = 1;
       setTimeout(function () { toast("Your daily allowance is waiting at the counter 💰"); }, 700);
     }
+  }
+  if (place === "petshop") { /* Poppy's welcome (v2.13) */
+    setTimeout(function () {
+      for (var gi = 0; gi < npcs.length; gi++) if (npcs[gi].shopkeeper) {
+        spawnEmote(npcs[gi], "👋");
+        say("Poppy", pick(["Welcome to the Pet Shop! 🐾", "Well hello! Come to spoil Ash? 🐶", "Treats, balls and collars — step right up! 🐾"]), npcs[gi].x, npcs[gi].y - .1);
+        break;
+      }
+    }, 650);
   }
   renderPeople(); save();
   sfx(PLACES[place].kind === "indoor" ? "door" : "click"); /* door chime indoors (v2.3) */
@@ -3706,6 +4046,7 @@ var SHEET_META = {
   quests: ["Daily quests", "Resets each day"],
   bank: ["Bank", "Coins, gems and your daily allowance — or collect it at the counter"],
   prizes: ["Prize Counter", "Trade Arcade tickets for exclusive goodies"],
+  petshop: ["Pet Shop", "Treats, toys and collars for Ash — Poppy minds the counter"],
   profile: ["Your profile", "Everything you've done"],
   decorate: ["Decorate", "Wallpaper, floors & placed items for this place"]
 };
@@ -3727,6 +4068,7 @@ function openSheet(kind, arg) {
   else if (kind === "profile") buildProfile();
   else if (kind === "decorate") buildDecorate();
   else if (kind === "prizes") buildPrizes();
+  else if (kind === "petshop") buildPetShop();
   sheet.classList.add("show");
   scrim.classList.add("show");
   sfx("click");
@@ -4395,6 +4737,7 @@ $("#startBtn").onclick = function () {
    CREDITS_MD is CREDITS.md embedded verbatim so the LPC sprite
    attributions are readable without leaving the game. */
 var VERSIONS = [
+  { v: "2.13.0", t: "The Pet Shop", n: "Downtown gains a sixth storefront: the Pet Shop, where Poppy minds the counter. Everything in it is for Ash. Gourmet Biscuits (25c) are premium treats — feed him one from his right-click menu for double the bond and XP of a fridge snack. The Fetch Ball (60c) unlocks Throw Ball: Ash chases it down, picks it up and brings it back, +1 bond a fetch (up to 3 a day). And collar colours (40c each — Blue, Green, Purple, Gold) replace his classic red anywhere he goes: town, My Rooms and the Yard all draw the collar he's actually wearing, and red stays free forever. Purchases live in your town save, so an old save just wakes up with the red collar, no ball and an empty treat pocket." },
   { v: "2.12.0", t: "Ash care", n: "Ash has a bond of his own now. Right-click him and Feed Ash — a fridge snack, once per in-game day — or feed him from the My Rooms Kitchen (grab a snack from the fridge, then click Ash to share it). Feeding and petting grow his bond through the same tiers as your town friendships (Friendly, Friend, Best friend), and he does a happy spin with hearts every time he's fed — Best friends get extra sparkle. And now and then, when you arrive somewhere or a new day rolls in, Ash trots up carrying a stick and drops it at your feet for coins or XP — the better your bond, the better the gift. His bond lives in your town save, so it follows you between town and rooms." },
   { v: "2.11.1", t: "Yard photos", n: "The Yard takes photos now. Photo mode's Save photo button used to wave you indoors — the Yard is a CSS scene with no canvas to rasterise — but now the game captures the Yard itself into the same framed BugzVille PNG as the indoor rooms, white border and watermark included. Rain, snow and night shots included, whatever the sky is doing. Nothing else changed: the Yard is still the same CSS scene it always was." },
   { v: "2.11.0", t: "The catch-up release", n: "Everything since the auto-update release, packaged: the main menu (Play / Continue, this Version History, Credits) and the cosmetics patch (accessories measured onto your head, Ash's collar fixed in town and My Rooms, cosmetics out of the Decorate drawers). The Windows installer ships with this release — it is built on a real Windows runner by the repo's GitHub Actions workflow, the route that also delivered the v2.9.0 installer after the local build machine's Wine setup stalled. And this is the first newer release a v2.9.0 install can pull down by itself: if you are reading this on 2.9.0, check for the purple banner." },

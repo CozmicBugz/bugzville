@@ -1017,6 +1017,32 @@ function isoPaintPiece(ctx, p, t) {
     }
   }
 }
+/* Ash's collar colour (v2.13): the Pet Shop (town) sells collar
+   colours; the choice lives in the town save's ash.pet.collar and
+   every renderer reads it. This palette mirrors COLLAR_COLORS in
+   game.js (separate page — keep the two in step). Cached for a
+   second at a time: the iso room redraws every frame, the town
+   save is only re-read about once a second. */
+const ROOM_COLLARS = {
+  red:    { band: "#e5484d", shade: "rgba(120,20,28,.55)" },
+  blue:   { band: "#3f7fbf", shade: "rgba(18,48,105,.55)" },
+  green:  { band: "#2faf7d", shade: "rgba(12,80,52,.55)" },
+  purple: { band: "#8a5cff", shade: "rgba(52,26,120,.55)" },
+  gold:   { band: "#f0a613", shade: "rgba(146,97,26,.55)" }
+};
+let _roomCollar = null, _roomCollarAt = 0;
+function roomsCollar() {
+  const t = Date.now();
+  if (_roomCollar && t - _roomCollarAt < 1000) return _roomCollar;
+  _roomCollarAt = t;
+  let id = "red";
+  try {
+    const s = JSON.parse(localStorage.getItem("yoville-save-v1") || "null");
+    if (s && s.ash && s.ash.pet && ROOM_COLLARS[s.ash.pet.collar]) id = s.ash.pet.collar;
+  } catch {}
+  _roomCollar = ROOM_COLLARS[id];
+  return _roomCollar;
+}
 function isoDrawChar(ctx, c, sheet, t, isAsh) {
   const s = isoToScreen(c.x, c.y);
   const tw = isoTileW();
@@ -1046,10 +1072,11 @@ function isoDrawChar(ctx, c, sheet, t, isAsh) {
       else if (c.row === 4 && c.col === 2) { pts = [[12.5, 22.5], [19.5, 22.5]]; tag = [16, 25.5]; }
       else if (c.row === 4) { pts = [[12.5, 21], [19.5, 21]]; tag = [16, 24]; }
       else { pts = [[12.5, 20.5], [19.5, 20.5]]; tag = [16, 23.8]; }
+      const cd = roomsCollar(); /* v2.13: the colour he's wearing */
       ctx.lineCap = "round";
-      ctx.strokeStyle = "#e5484d"; ctx.lineWidth = 2.7 * u;
+      ctx.strokeStyle = cd.band; ctx.lineWidth = 2.7 * u;
       ctx.beginPath(); ctx.moveTo(ox + pts[0][0] * u, oy + pts[0][1] * u); ctx.lineTo(ox + pts[1][0] * u, oy + pts[1][1] * u); ctx.stroke();
-      ctx.strokeStyle = "rgba(120,20,28,.55)"; ctx.lineWidth = 1 * u;
+      ctx.strokeStyle = cd.shade; ctx.lineWidth = 1 * u;
       ctx.beginPath(); ctx.moveTo(ox + pts[0][0] * u, oy + (pts[0][1] + 1.6) * u); ctx.lineTo(ox + pts[1][0] * u, oy + (pts[1][1] + 1.6) * u); ctx.stroke();
       if (tag) {
         ctx.fillStyle = "#ffc247";
@@ -1586,12 +1613,14 @@ function initRoomSprites() {
     c2.imageSmoothingEnabled = false;
     c2.clearRect(0, 0, 32, 32);
     c2.drawImage(ashImg, 0, 0, 32, 32, 0, 0, 32, 32); /* row right, standing */
-    /* Ash's red collar on the Yard sprite too (v2.8, re-anchored
-       v2.10.1: the measured row-right neck anchors + town strokes) */
+    /* Ash's collar on the Yard sprite too (v2.8, re-anchored
+       v2.10.1: the measured row-right neck anchors + town strokes;
+       v2.13: in whichever colour he's wearing) */
+    const yc = roomsCollar();
     c2.lineCap = "round";
-    c2.strokeStyle = "#e5484d"; c2.lineWidth = 2.7;
+    c2.strokeStyle = yc.band; c2.lineWidth = 2.7;
     c2.beginPath(); c2.moveTo(19, 11.5); c2.lineTo(21.5, 18.8); c2.stroke();
-    c2.strokeStyle = "rgba(120,20,28,.55)"; c2.lineWidth = 1;
+    c2.strokeStyle = yc.shade; c2.lineWidth = 1;
     c2.beginPath(); c2.moveTo(19, 13.1); c2.lineTo(21.5, 20.4); c2.stroke();
     host.classList.add("sprited");
   };
