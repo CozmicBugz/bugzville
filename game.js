@@ -75,6 +75,10 @@ var ITEMS = [
   { id: "fireplace",   n: "Fireplace",       cat: "furniture", price: 380,  ic: "🔥", kind: "fire",    c: "#8a5a3c", desc: "Cosy on a cold night." },
   { id: "pooltable",   n: "Pool Table",      cat: "furniture", price: 460,  ic: "🎱", kind: "pool",    c: "#2f8f5b", desc: "Play a game for XP." },
   { id: "hottub",      n: "Hot Tub",         cat: "furniture", price: 600,  ic: "🛁", kind: "tub",     c: "#8fd3e8", desc: "Relax, restore energy." },
+  { id: "counter-kitchen", n: "Kitchen Counter", cat: "furniture", price: 240, ic: "🍳", kind: "counter", c: "#b08954", desc: "Chop, stir, serve. (v2.16)" },
+  { id: "tub-bath",    n: "Bathtub",         cat: "furniture", price: 320,  ic: "🛁", kind: "bath",    c: "#dceef5", desc: "A proper soak. (v2.16)" },
+  { id: "toilet",      n: "Toilet",          cat: "furniture", price: 150,  ic: "🚽", kind: "toilet",  c: "#eef2f5", desc: "Every home needs one. (v2.16)" },
+  { id: "dresser",     n: "Dresser",         cat: "furniture", price: 210,  ic: "🗄️", kind: "dresser", c: "#9a6a44", desc: "Four drawers of storage. (v2.16)" },
   { id: "wall-art",    n: "Framed Art",      cat: "decor", price: 85,  ic: "🖼️", kind: "art",    c: "#ffd6e6", desc: "Instant taste." },
   { id: "wall-clock",  n: "Wall Clock",      cat: "decor", price: 65,  ic: "🕰️", kind: "clock",  c: "#f3e6cf", desc: "It ticks." },
   { id: "poster",      n: "Band Poster",     cat: "decor", price: 55,  ic: "🎸", kind: "poster", c: "#7a4bd6", desc: "Loud." },
@@ -90,6 +94,19 @@ var ITEMS = [
   { id: "floor-oak",   n: "Oak Floor",       cat: "floor", price: 120, ic: "🟫", floor: "#c89b6a", desc: "Classic wood." },
   { id: "floor-tile",  n: "Checker Tile",    cat: "floor", price: 150, ic: "⬜", floor: "#ece6f7", desc: "Black and white, sort of." },
   { id: "floor-rug",   n: "Plush Carpet",    cat: "floor", price: 130, ic: "🟪", floor: "#d8c9f2", desc: "Soft underfoot." },
+  /* Building pieces (v2.16): the Build Mode stock — walls, doors,
+     fences and paths, drawn as iso assets like the furniture. */
+  { id: "wall-wood",   n: "Wooden Wall",     cat: "build", price: 60,  ic: "🪵", kind: "wallseg",     c: "#b08954", desc: "A wall segment, wood planks. (v2.16)" },
+  { id: "wall-brick",  n: "Brick Wall",      cat: "build", price: 75,  ic: "🧱", kind: "wallseg",     c: "#b0563a", desc: "A wall segment, red brick. (v2.16)" },
+  { id: "wall-white",  n: "White Wall",      cat: "build", price: 70,  ic: "⬜", kind: "wallseg",     c: "#e8e2d2", desc: "A wall segment, clean white. (v2.16)" },
+  { id: "door-wood",   n: "Wooden Door",     cat: "build", price: 90,  ic: "🚪", kind: "doorpiece",   c: "#8a5a34", desc: "A door in its own frame. (v2.16)" },
+  { id: "window-piece", n: "Window",         cat: "build", price: 65,  ic: "🪟", kind: "windowpiece", c: "#e8e2d2", desc: "A wall segment with a window. (v2.16)" },
+  { id: "roof-red",    n: "Roof Piece",      cat: "build", price: 110, ic: "🏠", kind: "roofpiece",   c: "#b0402f", desc: "A sloped roof slab. (v2.16)" },
+  { id: "fence-picket", n: "Picket Fence",   cat: "build", price: 30,  ic: "🌼", kind: "fence",       c: "#e8e2d2", desc: "One run of picket fence. (v2.16)" },
+  { id: "gate-garden", n: "Garden Gate",     cat: "build", price: 55,  ic: "⛩️", kind: "gate",        c: "#8a5a34", desc: "A gate for the fence line. (v2.16)" },
+  { id: "path-stone",  n: "Stone Path Tile", cat: "build", price: 15,  ic: "🪨", kind: "pathtile",    c: "#9aa3ad", desc: "One flat stone tile. (v2.16)" },
+  { id: "lamp-post",   n: "Lamp Post",       cat: "build", price: 120, ic: "🏮", kind: "lamppost",    c: "#3a3f52", desc: "Street light for your lot. (v2.16)" },
+  { id: "sign-wood",   n: "Wooden Sign",     cat: "build", price: 45,  ic: "🪧", kind: "sign",        c: "#a5713f", desc: "A sign post with a blank board. (v2.16)" },
   { id: "car-hatch",   n: "Little Hatch",    cat: "car", price: 1200, ic: "🚙", car: { body: "#ff7aa8", roof: "#ffd6e6", spd: 1.0,  seats: 2 }, desc: "Your first wheels." },
   { id: "car-convert", n: "Sunset Convertible", cat: "car", price: 5200, ic: "🚗", car: { body: "#e0326b", roof: "#ffd1e3", spd: 1.6, seats: 2, conv: true }, desc: "Top down, tunes up. The fast one. (v2.8)" },
   /* Arcade prizes (v2.6) — bought with tickets at the Prize Counter,
@@ -1506,6 +1523,9 @@ window.__bzWorld = {
   rainSound: function () { return !!rainNodes; }
 };
 
+/* test probe (v2.16): read-only actor positions for automated checks */
+window.__bzPos = function () { return { x: player.x, y: player.y, ax: ash.x, ay: ash.y, place: S.place }; };
+
 /* ---------------- LPC pixel sprites (v1.9) ----------------
    People (and Ash) are now drawn from Liberated Pixel Cup sprite
    layers in assets/lpc/ (see CREDITS.md). Each character's layers are
@@ -2087,6 +2107,11 @@ function blockedAt(u, v) {
     if (Math.abs(u - .14) < .065 && Math.abs(v - .30) < .075) return true;
     if (Math.abs(u - .86) < .065 && Math.abs(v - .30) < .075) return true;
   }
+  if (S.place === "neighborhood") { /* the fenced yard is solid; the gate gap at the path is open (v2.16) */
+    if (Math.abs(v - .30) < .016 && u > .028 && u < .222 && !(u > .098 && u < .142)) return true;
+    if (Math.abs(u - .035) < .014 && v > .168 && v < .30) return true;
+    if (Math.abs(u - .215) < .014 && v > .168 && v < .30) return true;
+  }
   if (S.place === "downtown") { /* storefront footprints are solid (v2.15) */
     for (var bi2 = 0; bi2 < BUILDINGS.length; bi2++) {
       var bp4 = BUILDING_ISO[BUILDINGS[bi2].place];
@@ -2313,6 +2338,38 @@ function drawIsoLamp(u, v, dkNow) {
   }
   ellipse(p.x, p.y - 44, 4.5, 4.5, dkNow > .25 ? "#ffe9b0" : "#cfd6e4");
 }
+/* iso fence run between two world points (v2.16 scenery: the same
+   picket fence players can buy as the fence-picket building piece) */
+function drawIsoFence(u0, v0, u1, v1) {
+  var steps = Math.max(2, Math.round(Math.hypot(u1 - u0, v1 - v0) / .028));
+  var tops = [];
+  ctx.strokeStyle = "#ddd5c2"; ctx.lineWidth = 3.5;
+  for (var fi = 0; fi <= steps; fi++) {
+    var fu = u0 + (u1 - u0) * fi / steps, fv = v0 + (v1 - v0) * fi / steps;
+    var fp2 = isoToScreen(fu, fv);
+    ctx.fillStyle = "rgba(0,0,0,.15)";
+    ctx.beginPath(); ctx.ellipse(fp2.x, fp2.y + 2, 7, 2.6, 0, 0, 6.29); ctx.fill();
+    ctx.fillStyle = "#ece5d3"; ctx.fillRect(fp2.x - 2.2, fp2.y - 24, 4.4, 24);
+    tops.push(fp2);
+  }
+  ctx.strokeStyle = "rgba(236,229,211,.9)"; ctx.lineWidth = 3;
+  [17, 8].forEach(function (hh) {
+    ctx.beginPath();
+    tops.forEach(function (tp2, ti) { var yy = tp2.y - hh; if (ti === 0) ctx.moveTo(tp2.x, yy); else ctx.lineTo(tp2.x, yy); });
+    ctx.stroke();
+  });
+}
+function drawIsoSign(u, v, text) {
+  var p = isoToScreen(u, v);
+  ctx.fillStyle = "#7a5230"; ctx.fillRect(p.x - 2.5, p.y - 40, 5, 40);
+  ctx.fillStyle = "#a5713f"; rr(p.x - 26, p.y - 58, 52, 20, 4); ctx.fill();
+  ctx.strokeStyle = "rgba(60,38,18,.6)"; ctx.lineWidth = 1.6; rr(p.x - 26, p.y - 58, 52, 20, 4); ctx.stroke();
+  if (text) {
+    ctx.font = "800 " + Math.round(10.5 * (W / 900)) + "px Nunito, sans-serif";
+    ctx.fillStyle = "#fff7e8"; ctx.textAlign = "center";
+    ctx.fillText(text, p.x, p.y - 44);
+  }
+}
 function drawIsoTownStatic(theme, t) {
   drawSky(theme);
   var dkNow = darkFactor();
@@ -2369,6 +2426,11 @@ function drawIsoTownStatic(theme, t) {
     });
     drawIsoTree(.30, .48, 1); drawIsoTree(.68, .52, 1.1); drawIsoTree(.45, .30, .9);
     drawIsoLamp(.30, .78, dkNow); drawIsoLamp(.70, .78, dkNow);
+    /* v2.16: My Home's fenced front yard — picket fence + gate gap on
+       the path, built from the same fence asset players can buy */
+    drawIsoFence(.035, .30, .098, .30); drawIsoFence(.142, .30, .215, .30);
+    drawIsoFence(.035, .30, .035, .175); drawIsoFence(.215, .30, .215, .175);
+    drawIsoSign(.245, .335, "");
   }
   if (theme === "park") {
     isoDiamond(.465, 0, .535, 1, "#c9b18a");
@@ -2378,9 +2440,15 @@ function drawIsoTownStatic(theme, t) {
     ellipse(pond.x, pond.y - 2, g.hw * .165, g.hw * .08, "#57a8cf");
     [[.12, .18], [.30, .12], [.88, .20], [.10, .62], [.90, .78], [.24, .86], [.52, .16]].forEach(function (tp) { drawIsoTree(tp[0], tp[1], 1.05); });
     drawIsoLamp(.20, .42, dkNow); drawIsoLamp(.82, .34, dkNow); drawIsoLamp(.48, .82, dkNow);
+    /* v2.16: stone path tiles (the path-stone asset) from the cross
+       path to the pond, and a wooden park sign by the entrance */
+    [[.545, .50], [.585, .515], [.625, .53]].forEach(function (pt) { isoDiamond(pt[0] - .026, pt[1] - .026, pt[0] + .026, pt[1] + .026, "#9aa3ad"); });
+    drawIsoSign(.135, .86, "Park");
   }
   if (theme === "beach") {
     drawIsoTree(.90, .52, 1.1); drawIsoTree(.08, .58, 1);
+    drawIsoSign(.88, .80, "Beach");
+    drawIsoFence(.055, .72, .055, .86); drawIsoFence(.055, .86, .17, .86);
   }
 }
 function drawIsoTownLive(theme, t) {
@@ -2620,6 +2688,110 @@ function drawFurniture(it, x, y, s, t) {
       ctx.fillText(label, 0, -20 * s);
       ctx.shadowBlur = 0; ctx.fillStyle = "#fff";
       ctx.fillText(label, 0, -20 * s);
+      break;
+    /* --- v2.16: bathroom/kitchen furniture + building pieces --- */
+    case "counter":
+      shadow(0, 2, 46 * s, .16);
+      ctx.fillStyle = shade(col, -.15); rr(-48 * s, -38 * s, 96 * s, 38 * s, 4 * s); ctx.fill();
+      ctx.fillStyle = shade(col, .28); rr(-52 * s, -44 * s, 104 * s, 9 * s, 3 * s); ctx.fill();
+      ctx.strokeStyle = shade(col, -.35); ctx.lineWidth = 2 * s;
+      ctx.strokeRect(-30 * s, -32 * s, 26 * s, 24 * s); ctx.strokeRect(4 * s, -32 * s, 26 * s, 24 * s);
+      ellipse(-17 * s, -20 * s, 2.4 * s, 2.4 * s, "#3a2c1c"); ellipse(17 * s, -20 * s, 2.4 * s, 2.4 * s, "#3a2c1c");
+      break;
+    case "bath":
+      shadow(0, 2, 50 * s, .16);
+      ctx.fillStyle = col; rr(-54 * s, -32 * s, 108 * s, 32 * s, 13 * s); ctx.fill();
+      ctx.fillStyle = "#a8d4ea"; ctx.beginPath(); ctx.ellipse(0, -30 * s, 46 * s, 8 * s, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#c8cfd6"; rr(-54 * s, -44 * s, 8 * s, 16 * s, 3 * s); ctx.fill();
+      ellipse(-50 * s, -46 * s, 5 * s, 3 * s, "#c8cfd6");
+      break;
+    case "toilet":
+      shadow(0, 2, 20 * s, .14);
+      ctx.fillStyle = col; rr(-13 * s, -52 * s, 26 * s, 22 * s, 4 * s); ctx.fill();
+      ctx.fillStyle = shade(col, -.08); ctx.beginPath(); ctx.ellipse(0, -24 * s, 17 * s, 13 * s, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(0, -26 * s, 12 * s, 8.5 * s, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = shade(col, -.15); rr(-10 * s, -12 * s, 20 * s, 12 * s, 4 * s); ctx.fill();
+      break;
+    case "dresser":
+      shadow(0, 2, 42 * s, .16);
+      ctx.fillStyle = col; rr(-44 * s, -56 * s, 88 * s, 56 * s, 4 * s); ctx.fill();
+      ctx.strokeStyle = shade(col, -.3); ctx.lineWidth = 2 * s;
+      for (var dr = 0; dr < 2; dr++) for (var dc = 0; dc < 2; dc++)
+        ctx.strokeRect((-38 + dc * 42) * s, (-50 + dr * 26) * s, 36 * s, 20 * s);
+      ctx.fillStyle = "#3a2c1c";
+      for (var dr2 = 0; dr2 < 2; dr2++) for (var dc2 = 0; dc2 < 2; dc2++)
+        ellipse((-20 + dc2 * 42) * s, (-40 + dr2 * 26) * s, 2.4 * s, 2.4 * s, "#3a2c1c");
+      break;
+    case "wallseg":
+      shadow(0, 2, 48 * s, .15);
+      ctx.fillStyle = col; rr(-48 * s, -80 * s, 96 * s, 80 * s, 3 * s); ctx.fill();
+      ctx.fillStyle = shade(col, .18); rr(-48 * s, -80 * s, 96 * s, 8 * s, 3 * s); ctx.fill();
+      ctx.strokeStyle = shade(col, -.22); ctx.lineWidth = 2 * s;
+      if (it.id === "wall-brick") {
+        for (var br = 0; br < 4; br++) { ctx.beginPath(); ctx.moveTo(-48 * s, (-60 + br * 16) * s); ctx.lineTo(48 * s, (-60 + br * 16) * s); ctx.stroke(); }
+      } else if (it.id === "wall-wood") {
+        for (var wp3 = -1; wp3 < 2; wp3++) { ctx.beginPath(); ctx.moveTo(wp3 * 24 * s, -72 * s); ctx.lineTo(wp3 * 24 * s, 0); ctx.stroke(); }
+      }
+      break;
+    case "doorpiece":
+      shadow(0, 2, 48 * s, .15);
+      ctx.fillStyle = "#e8e2d2"; rr(-48 * s, -80 * s, 96 * s, 80 * s, 3 * s); ctx.fill();
+      ctx.fillStyle = col; rr(-17 * s, -74 * s, 34 * s, 74 * s, 4 * s); ctx.fill();
+      ctx.strokeStyle = shade(col, -.3); ctx.lineWidth = 2 * s; ctx.strokeRect(-11 * s, -66 * s, 22 * s, 24 * s); ctx.strokeRect(-11 * s, -36 * s, 22 * s, 24 * s);
+      ellipse(10 * s, -38 * s, 3 * s, 3 * s, "#ffc247");
+      break;
+    case "windowpiece":
+      shadow(0, 2, 48 * s, .15);
+      ctx.fillStyle = col; rr(-48 * s, -80 * s, 96 * s, 80 * s, 3 * s); ctx.fill();
+      var wg = ctx.createLinearGradient(-20 * s, -68 * s, 20 * s, -28 * s);
+      wg.addColorStop(0, "#cfeeff"); wg.addColorStop(1, "#7fb8d9");
+      ctx.fillStyle = wg; rr(-21 * s, -68 * s, 42 * s, 42 * s, 3 * s); ctx.fill();
+      ctx.strokeStyle = shade(col, -.35); ctx.lineWidth = 3 * s; ctx.strokeRect(-21 * s, -68 * s, 42 * s, 42 * s);
+      ctx.beginPath(); ctx.moveTo(0, -68 * s); ctx.lineTo(0, -26 * s); ctx.moveTo(-21 * s, -47 * s); ctx.lineTo(21 * s, -47 * s); ctx.stroke();
+      break;
+    case "roofpiece":
+      shadow(0, 2, 52 * s, .15);
+      ctx.fillStyle = shade(col, -.18);
+      ctx.beginPath(); ctx.moveTo(-54 * s, 0); ctx.lineTo(54 * s, 0); ctx.lineTo(28 * s, -34 * s); ctx.lineTo(-28 * s, -34 * s); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = col; rr(-32 * s, -44 * s, 64 * s, 12 * s, 4 * s); ctx.fill();
+      ctx.strokeStyle = shade(col, -.3); ctx.lineWidth = 2 * s;
+      for (var rf = -2; rf < 3; rf++) { ctx.beginPath(); ctx.moveTo(rf * 18 * s, -2 * s); ctx.lineTo(rf * 11 * s, -32 * s); ctx.stroke(); }
+      break;
+    case "fence":
+      shadow(0, 2, 46 * s, .10);
+      ctx.fillStyle = col;
+      for (var fp = -1; fp < 2; fp++) {
+        ctx.beginPath();
+        ctx.moveTo((fp * 34 - 5) * s, 0); ctx.lineTo((fp * 34 - 5) * s, -30 * s); ctx.lineTo((fp * 34) * s, -36 * s); ctx.lineTo((fp * 34 + 5) * s, -30 * s); ctx.lineTo((fp * 34 + 5) * s, 0);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.fillStyle = shade(col, -.10); rr(-46 * s, -27 * s, 92 * s, 5 * s, 2 * s); ctx.fill(); rr(-46 * s, -13 * s, 92 * s, 5 * s, 2 * s); ctx.fill();
+      break;
+    case "gate":
+      shadow(0, 2, 40 * s, .12);
+      ctx.fillStyle = shade(col, -.25); rr(-44 * s, -40 * s, 8 * s, 40 * s, 3 * s); ctx.fill(); rr(36 * s, -40 * s, 8 * s, 40 * s, 3 * s); ctx.fill();
+      ctx.fillStyle = col; rr(-36 * s, -34 * s, 72 * s, 30 * s, 4 * s); ctx.fill();
+      ctx.strokeStyle = shade(col, -.3); ctx.lineWidth = 2.5 * s;
+      ctx.beginPath(); ctx.moveTo(-36 * s, -34 * s); ctx.lineTo(36 * s, -4 * s); ctx.moveTo(-36 * s, -4 * s); ctx.lineTo(36 * s, -34 * s); ctx.stroke();
+      ellipse(28 * s, -19 * s, 3 * s, 3 * s, "#ffc247");
+      break;
+    case "pathtile":
+      ctx.globalAlpha = .96; ellipse(0, 0, 50 * s, 16 * s, col);
+      ctx.globalAlpha = .55; ellipse(-6 * s, -2 * s, 36 * s, 10 * s, shade(col, .22));
+      ctx.globalAlpha = 1;
+      break;
+    case "lamppost":
+      shadow(0, 2, 12 * s, .14);
+      ctx.fillStyle = col; rr(-3 * s, -78 * s, 6 * s, 78 * s, 2 * s); ctx.fill();
+      ctx.fillStyle = shade(col, .25); rr(-11 * s, -96 * s, 22 * s, 20 * s, 5 * s); ctx.fill();
+      if (it.on !== false) { ctx.globalAlpha = .4; ellipse(0, -86 * s, 26 * s, 16 * s, "#fff2b0"); ctx.globalAlpha = 1; ellipse(0, -86 * s, 6 * s, 6 * s, "#ffe9a8"); }
+      break;
+    case "sign":
+      shadow(0, 2, 14 * s, .12);
+      ctx.fillStyle = shade(col, -.25); rr(-3 * s, -58 * s, 6 * s, 58 * s, 2 * s); ctx.fill();
+      ctx.fillStyle = col; rr(-30 * s, -58 * s, 60 * s, 24 * s, 4 * s); ctx.fill();
+      ctx.strokeStyle = shade(col, -.35); ctx.lineWidth = 2 * s;
+      ctx.beginPath(); ctx.moveTo(-22 * s, -49 * s); ctx.lineTo(22 * s, -49 * s); ctx.moveTo(-22 * s, -41 * s); ctx.lineTo(12 * s, -41 * s); ctx.stroke();
       break;
   }
   if (rot === 2) { /* seen from behind */
@@ -3652,7 +3824,7 @@ function wireBuy() {
 function buildShop(cat) {
   var tabs = $("#sheetTabs");
   tabs.hidden = false;
-  tabs.innerHTML = [["furniture", "Furniture"], ["decor", "Decor"], ["wall", "Wallpaper"], ["floor", "Floors"], ["style", "Style"]]
+  tabs.innerHTML = [["furniture", "Furniture"], ["build", "Building"], ["decor", "Decor"], ["wall", "Wallpaper"], ["floor", "Floors"], ["style", "Style"]]
     .map(function (x) { return '<button data-cat="' + x[0] + '" class="' + (x[0] === cat ? "on" : "") + '">' + x[1] + "</button>"; })
     .join("");
   $$("[data-cat]", tabs).forEach(function (b) { b.onclick = function () { buildShop(b.dataset.cat); }; });
@@ -3989,7 +4161,7 @@ function exitDecorate() {
 }
 function renderDecorBar() {
   var host = $("#decorItems"); if (!host) return;
-  var owned = S.owned.filter(function (id) { var d = itemDef(id); return d && (d.cat === "furniture" || d.cat === "decor"); });
+  var owned = S.owned.filter(function (id) { var d = itemDef(id); return d && (d.cat === "furniture" || d.cat === "decor" || d.cat === "build"); });
   if (!owned.length) {
     host.innerHTML = '<div class="decor-empty">Nothing to place yet — buy furniture &amp; decor in the Shop 🛍️</div>';
     return;
@@ -4250,6 +4422,7 @@ $("#startBtn").onclick = function () {
    CREDITS_MD is CREDITS.md embedded verbatim so the LPC sprite
    attributions are readable without leaving the game. */
 var VERSIONS = [
+  { v: "2.16.0", t: "Building Assets & Furniture", n: "A new Building tab in the Shop stocks real building pieces: wooden, brick and white wall segments, a door, a window wall, a roof piece, picket fence, a garden gate, stone path tiles, a lamp post and a wooden sign — all drawn as game assets in the same style as the furniture. The kitchen counter, bathtub, toilet and dresser join the furniture shelf too. And the pieces are out in the world, not just in the shop: My Home has a picket-fenced front yard with a gate on the path, stone tiles lead to the Park pond, wooden signs mark the Park and the Beach, and a fenced corner appeared at the Beach." },
   { v: "2.15.0", t: "The Whole Town, Isometric", n: "Every last corner of BugzVille now renders in the same isometric projection: Downtown, the Neighborhood, the Park and the Beach are iso diamonds with the storefronts and houses standing as little 3D boxes along the back, trees and lamps planted on the grid, the Park pond and the Beach sea laid into the ground itself. The Bank and the Garage come along too — the Bank keeps its clickable allowance counter, the Garage gains a workbench and a stack of tyres, and your car now parks properly in the iso town. WASD and click-to-move travel in true screen directions outdoors (the v2.8.1 fix, now everywhere), A* pathfinding routes you around buildings, houses, the pond and the sea, and fishing, driving, weather, day/night and photo mode all work on the new ground." },
   { v: "2.14.0", t: "The Quiet Town", n: "The AI townsfolk have moved out — Mia, Leo, Poppy and the whole cast are gone, and so are friendship hearts, gifts to NPCs, house parties and home visitors. The town is being prepped for real players on a future server. Shops are self-serve now: the Pet Shop counter and shelves open the sheet directly, and Café/Market shift orders arrive as tickets at the counter — click one to serve it. Ash stays, of course: he is your dog, and feeding, fetch, stick gifts and collars all work exactly as before. Mia's and Leo's houses stay too, as quiet empty houses with their furniture. Old saves load fine — the old friendship data is simply dropped." },
   { v: "2.13.0", t: "The Pet Shop", n: "Downtown gains a sixth storefront: the Pet Shop, where Poppy minds the counter. Everything in it is for Ash. Gourmet Biscuits (25c) are premium treats — feed him one from his right-click menu for double the bond and XP of a fridge snack. The Fetch Ball (60c) unlocks Throw Ball: Ash chases it down, picks it up and brings it back, +1 bond a fetch (up to 3 a day). And collar colours (40c each — Blue, Green, Purple, Gold) replace his classic red anywhere he goes: town, My Rooms and the Yard all draw the collar he's actually wearing, and red stays free forever. Purchases live in your town save, so an old save just wakes up with the red collar, no ball and an empty treat pocket." },
