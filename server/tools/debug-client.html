@@ -1,0 +1,129 @@
+<!doctype html>
+<!-- Dev tool only, NOT part of the game. A bare town square that speaks the
+     same messages the game will, so the server can be watched working from a
+     real browser. Served at /debug when the server runs with DEBUG_PAGE=1. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BugzVille server debug client</title>
+<style>
+  body { margin: 0; background: #171738; color: #e9e6ff; font: 14px/1.4 system-ui, sans-serif; }
+  header { display: flex; gap: 12px; align-items: center; padding: 10px 14px; background: #21214d; flex-wrap: wrap; }
+  header b { font-size: 15px; }
+  #status { padding: 2px 10px; border-radius: 10px; background: #5d2b3a; }
+  #status.on { background: #1f6b4a; }
+  button, input { font: inherit; padding: 4px 10px; border-radius: 6px; border: 1px solid #5957a8; background: #2c2b63; color: inherit; }
+  #wrap { display: flex; gap: 14px; padding: 14px; }
+  #stage { position: relative; width: 640px; height: 400px; background: linear-gradient(#3a3f7a 0 45%, #4f8a5b 45% 100%); border-radius: 12px; overflow: hidden; cursor: crosshair; flex: none; }
+  .dot { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; border: 2px solid #fff; transition: left .1s linear, top .1s linear; }
+  .dot.me { border-color: #ffe27a; box-shadow: 0 0 10px #ffe27a; }
+  .dot span { position: absolute; left: 50%; top: -20px; transform: translateX(-50%); white-space: nowrap; font-size: 12px; text-shadow: 0 1px 2px #000; }
+  .dot i { position: absolute; left: 50%; top: 26px; transform: translateX(-50%); font-style: normal; font-size: 10px; opacity: .85; white-space: nowrap; }
+  #side { flex: 1; min-width: 0; }
+  #who { margin: 0 0 10px; padding: 0; list-style: none; }
+  #who li { padding: 2px 0; }
+  #log { height: 250px; overflow: auto; background: #0f0f28; border-radius: 8px; padding: 8px; font: 12px/1.45 ui-monospace, monospace; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<header>
+  <b>BugzVille server debug client</b>
+  <span id="status">offline</span>
+  <span>you: <b id="me">-</b></span>
+  <span>in town: <b id="count">0</b></span>
+  <span>ping: <b id="lat">-</b></span>
+  <button id="leave">Leave</button>
+  <button id="wave">Wave</button>
+</header>
+<div id="wrap">
+  <div id="stage" title="click to walk"></div>
+  <div id="side">
+    <ul id="who"></ul>
+    <div id="log"></div>
+  </div>
+</div>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var name = q.get("name") || "Bug" + Math.floor(Math.random() * 90 + 10);
+  var color = q.get("color") || "#7fd4ff";
+  var url = q.get("server") || ((location.protocol === "https:" ? "wss://" : "ws://") + location.host);
+  var stage = document.getElementById("stage"), logEl = document.getElementById("log");
+  var players = {}, myId = null, ws;
+
+  function log(s) { logEl.textContent += new Date().toISOString().slice(11, 23) + " " + s + "\n"; logEl.scrollTop = logEl.scrollHeight; }
+  function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+
+  function draw() {
+    var ids = Object.keys(players);
+    document.getElementById("count").textContent = ids.length;
+    var who = document.getElementById("who"); who.textContent = "";
+    ids.forEach(function (id) {
+      var p = players[id];
+      if (!p.el) {
+        p.el = document.createElement("div"); p.el.className = "dot" + (id === myId ? " me" : "");
+        p.el.dataset.id = id;
+        p.tag = document.createElement("span"); p.sub = document.createElement("i");
+        p.el.appendChild(p.tag); p.el.appendChild(p.sub); stage.appendChild(p.el);
+      }
+      p.el.style.left = (p.x * 100) + "%"; p.el.style.top = (p.y * 100) + "%";
+      p.el.style.background = (p.look && p.look.shirt) || "#999";
+      p.tag.textContent = p.name;
+      p.sub.textContent = p.face + (p.action ? " · " + p.action : "");
+      var li = document.createElement("li");
+      li.textContent = p.name + (id === myId ? " (you)" : "") + "  " + p.place + "  " + p.x.toFixed(2) + ", " + p.y.toFixed(2);
+      who.appendChild(li);
+    });
+  }
+  function drop(id) { var p = players[id]; if (p && p.el) p.el.remove(); delete players[id]; }
+
+  function connect() {
+    ws = new WebSocket(url);
+    ws.onopen = function () {
+      log("connected to " + url);
+      send({ t: "hello", v: 1, name: name, look: { shirt: color }, x: Number(q.get("x") || .5), y: Number(q.get("y") || .78) });
+    };
+    ws.onmessage = function (e) {
+      var m = JSON.parse(e.data);
+      if (m.t === "welcome") {
+        myId = m.id; players[m.id] = m.you; m.players.forEach(function (p) { players[p.id] = p; });
+        document.getElementById("status").textContent = "online"; document.getElementById("status").className = "on";
+        document.getElementById("me").textContent = m.you.name + " (" + m.id + ")";
+        log("welcome: I am " + m.id + ", " + m.players.length + " already here");
+      } else if (m.t === "join") { players[m.player.id] = m.player; log("join: " + m.player.name);
+      } else if (m.t === "leave") { log("leave: " + (players[m.id] ? players[m.id].name : m.id) + " (" + m.reason + ")"); drop(m.id);
+      } else if (m.t === "state") { m.players.forEach(function (s) { if (players[s.id]) Object.assign(players[s.id], s); });
+      } else if (m.t === "pong") { document.getElementById("lat").textContent = (Date.now() - m.ts) + "ms"; return;
+      } else { log(m.t + ": " + JSON.stringify(m)); }
+      draw();
+    };
+    ws.onclose = function (e) {
+      document.getElementById("status").textContent = "offline (" + e.code + ")"; document.getElementById("status").className = "";
+      log("closed " + e.code + " " + e.reason);
+      Object.keys(players).forEach(drop); myId = null; draw();
+    };
+  }
+
+  stage.addEventListener("click", function (e) {
+    if (!myId) return;
+    var r = stage.getBoundingClientRect(), me = players[myId];
+    var x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    var dx = x - me.x, dy = y - me.y;
+    me.face = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up");
+    me.x = x; me.y = y; me.action = null;
+    send({ t: "move", x: x, y: y, face: me.face, action: null });
+    draw();
+  });
+  document.getElementById("wave").onclick = function () {
+    if (!myId) return; var me = players[myId]; me.action = "wave";
+    send({ t: "move", x: me.x, y: me.y, action: "wave" }); draw();
+  };
+  document.getElementById("leave").onclick = function () { send({ t: "leave" }); };
+  /* ?noping=1 turns this off, to prove a silent browser tab stays in on
+     the browser's own automatic pong alone */
+  if (q.get("noping") !== "1") setInterval(function () { send({ t: "ping", ts: Date.now() }); }, 2000);
+  connect();
+})();
+</script>
+</body>
+</html>

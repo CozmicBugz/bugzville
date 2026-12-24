@@ -1,0 +1,20 @@
+# Example only. Edit WorkingDirectory and User, copy to
+# /etc/systemd/system/bugzville-server.service, then:
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now bugzville-server
+[Unit]
+Description=BugzVille town server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/path/to/bugzville-server
+ExecStart=/usr/bin/node server.js
+Environment=PORT=8787
+User=CHANGE-ME
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
