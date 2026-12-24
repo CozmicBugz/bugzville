@@ -1,0 +1,15 @@
+{
+  "name": "bugzville-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BugzVille town server skeleton: one shared town room over WebSocket (join/leave, position broadcast, heartbeat). Prep work, not deployed anywhere.",
+  "main": "server.js",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/run.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

@@ -1,0 +1,11 @@
+# Example only. Copy to docker-compose.yml on the NAS and run: docker compose up -d
+services:
+  bugzville-server:
+    build: .
+    container_name: bugzville-server
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    environment:
+      MAX_PLAYERS: "32"
+      # DEBUG_PAGE: "1"
