@@ -17,7 +17,7 @@
       <div class="brand-mark menu-mark">B</div>
       <h1>BugzVille</h1>
       <p class="version-line" data-ver-full></p>
-      <p class="sub">A whole little town — walk around, make friends, decorate your place.</p>
+      <p class="sub">A whole little town — walk around, decorate your place, spoil your dog.</p>
       <button class="btn-primary" id="menuPlay">▶ Play</button>
       <button class="menu-btn" id="menuHistory">📜 Version history</button>
       <button class="menu-btn" id="menuCredits">🎨 Credits</button>
@@ -86,7 +86,6 @@
         <button class="nav-item" data-open="shop"><span class="ni">🛍️</span>Shop<span class="badge">new</span></button>
         <button class="nav-item" data-open="dealer"><span class="ni">🚗</span>Car lot</button>
         <button class="nav-item" data-open="closet"><span class="ni">👕</span>Closet</button>
-        <button class="nav-item" data-open="friends"><span class="ni">👋</span>People</button>
         <button class="nav-item" data-open="quests"><span class="ni">⭐</span>Quests</button>
         <button class="nav-item" data-open="bank"><span class="ni">🏦</span>Bank</button>
       </nav>
@@ -97,7 +96,7 @@
     </aside>
 
     <div class="stage-wrap">
-      <canvas id="stage" tabindex="0" aria-label="Town view — click the ground to walk, click people or furniture to interact"></canvas>
+      <canvas id="stage" tabindex="0" aria-label="Town view — click the ground to walk, click furniture or Ash to interact"></canvas>
       <div class="hud">
         <div class="loc-chip"><span class="dot"></span><span id="locName">Downtown</span></div>
         <div class="tools">
@@ -139,10 +138,6 @@
     </div>
 
     <aside class="rail rail-right">
-      <section class="card">
-        <div class="card-h"><h3>Nearby</h3><button class="chip" id="btnWaveAll">Wave 👋</button></div>
-        <div class="people" id="peopleList"></div>
-      </section>
       <section class="card chat" style="min-height:220px">
         <div class="card-h"><h3>Town chat</h3><span class="chip" style="font-size:10px">local</span></div>
         <div class="chat-log" id="chatLog"></div>
@@ -173,7 +168,7 @@
     </div>
     <div class="divider"></div>
     <div class="dock-sec">
-      <span class="dock-lbl" style="max-width:190px;line-height:1.35">🖱️ Right-click anything — people, buildings, Ash, yourself — for actions</span>
+      <span class="dock-lbl" style="max-width:190px;line-height:1.35">🖱️ Right-click anything — buildings, furniture, Ash, yourself — for actions</span>
     </div>
   </div>
 </div>

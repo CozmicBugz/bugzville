@@ -164,19 +164,8 @@ var OUTFITS = [
   { id: "vsuit",  n: "Violet Suit",  ic: "🟣", c: "#8a5cff", base: "suit",  locked: "outfit-vsuit" }
 ];
 
-var NPC_NAMES = ["Mia", "Leo", "Ash", "Nora", "Pip", "Junie", "Marco", "Tess", "Otis", "Wren", "Dax", "Lola"];
-var NPC_LOOKS = [
-  { skin: "#f6d3b3", hair: "#5b3a1e", shirt: "#ff5c8a" },
-  { skin: "#d9a172", hair: "#2b1b13", shirt: "#3ecfa0" },
-  { skin: "#eec2a0", hair: "#d9a441", shirt: "#6fb8ff" },
-  { skin: "#b87b4c", hair: "#2b1b13", shirt: "#ffc247" },
-  { skin: "#8d5a33", hair: "#5b3a1e", shirt: "#8a5cff" },
-  { skin: "#f2dcc9", hair: "#b5452b", shirt: "#ff8a4c" },
-  { skin: "#c98f63", hair: "#7a4bd6", shirt: "#f4f0ff" },
-  { skin: "#f6d3b3", hair: "#ff6fa5", shirt: "#1b1430" }
-];
-var CHATTER = ["anyone selling a sofa?", "just moved in down the street 🏡", "who's at the club tonight?", "my car is SO fast now", "the park is nice today", "brb decorating", "anyone want to dance?", "I finally hit level 10!", "saving up for the gold cruiser 😍", "coffee at the café, who's in?", "the beach is empty, come hang", "waves at everyone 👋", "just bought a hot tub", "lol", "my house looks so good now", "how do you get gems?", "the gnome in my yard is judging me", "hi hi hi", "running around town brb", "I love this place"];
-var REPLIES = ["hey! 👋", "haha yes", "same honestly", "come to the park!", "nice", "I'm decorating rn", "want to go for a drive?", "❤️", "meet you at the café?", "omg hi", "ok!", ":)", "where are you?", "I'll be at the club later", "that's so cool", "haha true"];
+/* v2.14: the AI townsfolk (NPC_NAMES / NPC_LOOKS / CHATTER / REPLIES)
+   were removed — the town is being prepped for real players. */
 
 /* ---------------- SAVE ---------------- */
 var SAVE_KEY = "yoville-save-v1";
@@ -187,7 +176,7 @@ function blankSave() {
     coins: 1500, gems: 10, xp: 0, energy: 100, place: "downtown", outfit: "tee",
     owned: [], placed: {}, walls: {}, floors: {}, cars: [], activeCar: null, catchBag: {},
     tickets: 0, /* Arcade tickets (v2.6) */
-    friends: {}, clock: 600, weather: null,
+    clock: 600, weather: null,
     ash: { bond: 0, lastFedDay: -1, gifts: 0, day: 0, giftDay: -1, petDay: -1, petCount: 0,
            pet: { treats: 0, ball: false, collars: ["red"], collar: "red", ballDay: -1, ballCount: 0 } }, /* Ash care (v2.12); Pet Shop goods (v2.13) live in ash.pet */
     lastDay: today(), daily: { quests: {}, bonus: false },
@@ -212,7 +201,7 @@ function load() {
     S.daily = Object.assign({ quests: {}, bonus: false }, d.daily || {});
     S.placed = d.placed || {}; S.walls = d.walls || {}; S.floors = d.floors || {};
     S.cars = d.cars || []; S.owned = d.owned || []; S.flags = d.flags || {}; S.catchBag = d.catchBag || {};
-    S.friends = d.friends || {};
+    delete S.friends; /* v2.14: NPC friendship retired — old saves load fine, the field is dropped */
     S.ash = Object.assign(blankSave().ash, d.ash || {}); /* v2.12: old saves get Ash defaults (bond 0) */
     S.ash.pet = Object.assign(blankSave().ash.pet, (d.ash && d.ash.pet) || {}); /* v2.13: pre-Pet-Shop saves get red collar, no ball, 0 treats */
     if (!Array.isArray(S.ash.pet.collars) || !S.ash.pet.collars.length) S.ash.pet.collars = ["red"];
@@ -274,127 +263,10 @@ function addXP(n) {
   updateHud(); save();
 }
 
-/* ---------------- FRIENDSHIP (v2.2) ----------------
-   Hearts per named NPC, kept in S.friends (name -> points, capped at
-   100) inside the town save. Talking, waving back and gifts raise
-   them; at 30 points an NPC becomes a Friend and may visit your home
-   and leave you a little gift. Gifts come only from things the
-   player actually has: fish in the catch bag and owned decor. */
-var FRIEND_TIERS = [[60, "Best friend"], [30, "Friend"], [10, "Friendly"], [0, "New face"]];
-var NPC_LIKES = {
-  Mia: ["Golden Koi", "wall-art", "balloons"],
-  Leo: ["Big Bass", "neon", "poster"],
-  Asher: ["Bluegill", "cactus"],
-  Nora: ["Sunny Perch", "wall-clock"],
-  Pip: ["Minnow", "cactus", "balloons"],
-  Junie: ["Golden Koi", "poster"],
-  Marco: ["Big Bass", "statue"],
-  Tess: ["Sunny Perch", "wall-art"]
-};
-function friendPts(name) { return (S.friends && S.friends[name]) || 0; }
-function friendTier(name) {
-  var p = friendPts(name);
-  for (var i = 0; i < FRIEND_TIERS.length; i++) if (p >= FRIEND_TIERS[i][0]) return FRIEND_TIERS[i][1];
-  return "New face";
-}
-function friendHearts(name) {
-  var p = friendPts(name);
-  var n = p >= 60 ? 5 : p >= 30 ? 4 : p >= 18 ? 3 : p >= 10 ? 2 : p > 0 ? 1 : 0;
-  return n ? "❤️".repeat(n) : "";
-}
-function addFriend(name, pts) {
-  if (!name) return;
-  S.friends[name] = Math.min(100, friendPts(name) + pts);
-  if (friendPts(name) >= 30 && !S.flags["friend_" + name]) {
-    S.flags["friend_" + name] = 1;
-    toast(name + " is now your Friend! ❤️ Friends sometimes visit your home");
-    chatLine(name, "We're friends now! ❤️ Come by my place sometime — I'll come by yours!");
-  }
-  save(); renderPeople();
-}
-function giftOptions() {
-  var out = [];
-  FISH.forEach(function (f) {
-    var c = S.catchBag[f.n] || 0;
-    if (c > 0) out.push({ key: "fish:" + f.n, label: f.ic + " " + f.n + " ×" + c, fish: f });
-  });
-  S.owned.forEach(function (id) {
-    var d = itemDef(id);
-    if (d && d.cat === "decor") out.push({ key: "item:" + id, label: d.ic + " " + d.n, item: d });
-  });
-  return out;
-}
-function giveGift(n, opt) {
-  var idKey = opt.fish ? opt.fish.n : opt.item.id;
-  var liked = (NPC_LIKES[n.name] || []).indexOf(idKey) >= 0;
-  var boot = opt.fish && opt.fish.n === "Old Boot";
-  if (opt.fish) {
-    S.catchBag[opt.fish.n]--;
-    if (S.catchBag[opt.fish.n] <= 0) delete S.catchBag[opt.fish.n];
-  } else {
-    var oi = S.owned.indexOf(opt.item.id);
-    if (oi >= 0) S.owned.splice(oi, 1);
-    PLACE_ORDER.forEach(function (p) { /* a gifted piece leaves your rooms too */
-      S.placed[p] = (S.placed[p] || []).filter(function (it) { return it.id !== opt.item.id; });
-    });
-  }
-  var pts = boot ? 2 : liked ? 12 : 6;
-  addFriend(n.name, pts);
-  n.action = "wave"; n.actionT = 0;
-  spawnEmote(n, liked ? "❤️" : "🎁");
-  burst(n.x, n.y - .08, liked ? "#ff5c8a" : "#ffc247", 10);
-  if (boot) say(n.name, pick(["…a boot? Thanks, I guess? 🥾", "Wow. A boot. You shouldn't have. 🥾"]), n.x, n.y - .1);
-  else if (liked) say(n.name, pick(["My favourite!! Thank you! ❤️", "You remembered what I like! ❤️", "I love it so much!"]), n.x, n.y - .1);
-  else say(n.name, pick(["For me? Thank you! 🎁", "Aww, thanks! 🎁", "You didn't have to!"]), n.x, n.y - .1);
-  sfx("pop"); save();
-}
-/* A Friend-tier NPC sometimes drops by My Home and leaves a gift */
-var visitorTimer = null;
-function maybeVisitor() {
-  if (visitorTimer) { clearTimeout(visitorTimer); visitorTimer = null; }
-  if (S.flags["visit_" + today()]) return;
-  var friends = Object.keys(S.friends || {}).filter(function (nm) { return friendPts(nm) >= 30; });
-  if (!friends.length || Math.random() > .4) return;
-  var name = pick(friends);
-  if (npcs.some(function (n) { return n.name === name; })) return;
-  var li = NPC_NAMES.indexOf(name); if (li < 0) li = 0;
-  var look = NPC_LOOKS[li % NPC_LOOKS.length];
-  var v = {
-    id: "visitor", name: name,
-    x: .38, y: .8, tx: .38, ty: .8, moving: false, wait: 3000, walk: 0,
-    skin: look.skin, hair: look.hair, shirt: look.shirt,
-    hairStyle: HAIRSTYLES[li % HAIRSTYLES.length].id,
-    action: "wave", actionT: 0, chatT: 45000, visitor: true
-  };
-  npcs.push(v);
-  S.flags["visit_" + today()] = 1;
-  setTimeout(function () {
-    if (S.place !== "home") return;
-    say(name, pick(["Brought you a little something! 🎁", "Thanks for having me over! 🎁", "Your place is so cozy! 🎁"]), v.x, v.y - .1);
-    chatLine(name, "came to visit your home! 🏠");
-  }, 1200);
-  visitorTimer = setTimeout(function () {
-    visitorTimer = null;
-    if (S.place !== "home") return;
-    if (Math.random() < .6) {
-      var amt = 20 + Math.floor(Math.random() * 41);
-      S.coins += amt; updateHud();
-      say(name, "Left you " + amt + " coins by the door! 🎁", v.x, v.y - .1);
-      toast(name + " left you a gift: +" + amt + " coins 🎁");
-    } else {
-      var f = pick(FISH.slice(1, 5));
-      S.catchBag[f.n] = (S.catchBag[f.n] || 0) + 1;
-      say(name, "Left you a " + f.n + " for dinner! " + f.ic, v.x, v.y - .1);
-      toast(name + " left you a gift: " + f.n + " " + f.ic + " (in your catch bag)");
-    }
-    sfx("coin"); save(); renderPeople();
-  }, 7000);
-}
-
 /* ---------------- QUESTS ---------------- */
 var QUESTS = [
   { id: "visit3",  t: "Get around",     s: "Visit 3 different places",   goal: 3, coins: 200, gems: 1 },
-  { id: "wave5",   t: "Say hello",      s: "Wave at 5 people",           goal: 5, coins: 150, gems: 1 },
+  { id: "wave5",   t: "Say hello",      s: "Wave 5 times",           goal: 5, coins: 150, gems: 1 },
   { id: "buy1",    t: "Treat yourself", s: "Buy 1 thing in the shop",    goal: 1, coins: 100, gems: 1 },
   { id: "dance1",  t: "Feel the beat",  s: "Dance anywhere",             goal: 1, coins: 120, gems: 1 },
   { id: "drive1",  t: "Sunday driver",  s: "Go for a drive",             goal: 1, coins: 180, gems: 1 },
@@ -879,68 +751,14 @@ function selfItems(p) {
     { label: "😴 Sleep", fn: sleepButton }
   ];
   if (S.place === "bank") { rollDay(); if (!S.daily.bonus) items.push({ label: "🏦 Collect daily allowance", fn: collectAllowance }); }
-  if (S.place === "home") items.push({ label: "🎉 Invite friends to a party", fn: inviteParty });
   if (S.place === "beach" || S.place === "park") items.push({ label: "🎣 Fish", fn: startFishing });
   if (S.place === "market") items.push({ label: "🐟 Sell catch", fn: sellCatch });
   if (S.place === "cafe" || S.place === "market") items.push({ label: "💼 Work a shift", fn: startShift });
+  if (shift && shift.order) items.push({ label: "🍽️ Serve counter order (+8c)", fn: serveOrder });
   var car = null;
   for (var i = 0; i < S.cars.length; i++) if (S.cars[i].id === S.activeCar) car = S.cars[i];
   if (car && car.park && car.park[S.place]) items.push({ label: "🔑 Drive", fn: drive });
   return items;
-}
-
-/* ---------------- HOUSE PARTIES (v2.7) ----------------
-   Invite close friends (friendship >= 30) over to My Home: they path
-   in, wander, sit on furniture, and compliment the decor (grander
-   compliments the more you've placed). After ~3 minutes they head
-   home and everyone gains +4 friendship. */
-var party = null;
-function partyLine() {
-  var n = (S.placed.home || []).length;
-  if (n >= 7) return pick(["This place is AMAZING 🤩", "Best. House. Ever.", "You should charge entry 😄", "I never want to leave!"]);
-  if (n >= 3) return pick(["Love what you've done with the place!", "So cozy in here 🏠", "Great vibes ✨", "That decor though! 😍"]);
-  return pick(["Cozy in here!", "Nice place 🏠", "Thanks for having us!", "Party time 🎉"]);
-}
-function inviteParty() {
-  if (S.place !== "home") { toast("Parties happen at My Home 🏠"); return; }
-  if (party) { toast("The party's already going! 🎉"); return; }
-  var guests = NPC_NAMES.filter(function (nm) {
-    return nm !== "Ash" && friendPts(nm) >= 30 && !npcs.some(function (x) { return x.name === nm; });
-  }).slice(0, 3);
-  if (!guests.length) { toast("No close friends yet — reach 30❤️ with someone first (People tab)"); sfx("error"); return; }
-  party = { endsAt: now() + 180000, guests: guests.slice() };
-  guests.forEach(function (nm, gi) {
-    var li = NPC_NAMES.indexOf(nm);
-    var look = NPC_LOOKS[li % NPC_LOOKS.length];
-    var g = {
-      id: "party" + gi, name: nm,
-      x: .5, y: .9, tx: .5, ty: .9, moving: false, wait: 500 + gi * 400, walk: 0,
-      skin: look.skin, hair: look.hair, shirt: look.shirt,
-      hairStyle: HAIRSTYLES[li % HAIRSTYLES.length].id,
-      action: "wave", actionT: 0, chatT: 2200 + gi * 1600, party: true
-    };
-    npcs.push(g);
-    setActorTarget(g, rnd(.2, .8), rnd(.25, .7));
-    chatLine(nm, "arrived at your party! 🎉");
-  });
-  renderPeople();
-  toast("Party started! 🎉 " + guests.join(", ") + " came over");
-  sfx("pop");
-}
-function updateParty() {
-  if (!party) return;
-  if (S.place !== "home") { party = null; return; }
-  if (now() >= party.endsAt) {
-    party.guests.forEach(function (nm) {
-      for (var i = 0; i < npcs.length; i++) {
-        if (npcs[i].name === nm && npcs[i].party) { sendHome(npcs[i]); break; }
-      }
-      addFriend(nm, 4);
-    });
-    chatLine("🎉 Party", "The party winds down — guests head home (+4❤️ each)");
-    toast("Party over — thanks for coming! +4❤️ each 🎉");
-    party = null;
-  }
 }
 
 /* Jobs (v1.0): work a 30-second shift at the Café or the Market */
@@ -951,23 +769,39 @@ var ORDERS = {
 };
 function startShift() {
   if (S.place !== "cafe" && S.place !== "market") { toast("Work a shift at the Café or the Market 💼"); return; }
-  if (shift) { toast("You're already on shift! Serve customers 💼"); return; }
+  if (shift) { toast("You're already on shift! Serve the counter orders 💼"); return; }
   var cd = S.flags["shift_" + S.place] || 0;
   if (now() - cd < 120000) { toast("You just worked here — the next shift opens soon 💼"); return; }
   shift = { place: S.place, endsAt: now() + 30000, nextOrder: now() + 1200, served: 0 };
   sfx("pop");
-  say(S.player.name, "Shift started! Tap customers with an order 💼", player.x, player.y - .12);
+  say(S.player.name, "Shift started! Orders pop up at the counter — click one to serve it 💼", player.x, player.y - .12);
 }
-function serveOrder(n) {
-  n.pendingOrder = null;
+/* v2.14: with the townsfolk gone, shift orders appear at the
+   counter as a ticket — click it (or right-click yourself for the
+   Serve item) to serve. Same pay as serving a customer used to be. */
+var SHIFT_COUNTER = { cafe: { x: .5, y: .3 }, market: { x: .5, y: .3 } };
+function serveOrder() {
+  if (!shift || !shift.order) return;
+  var o = shift.order; shift.order = null;
   shift.served++;
   S.coins += 8;
   updateHud();
   addXP(2);
   sfx("coin");
-  burst(n.x, n.y - .06, "#ffd166", 8);
-  say(n.name, pick(["Thank you! 😊", "Perfect, thanks!", "Yum! 😋", "Great service! ⭐"]), n.x, n.y - .1);
+  burst(o.x, o.y - .06, "#ffd166", 8);
+  say(S.player.name, pick(["Order up! 😊", "Served! ⭐", "Here you go! 😋"]), o.x, o.y - .1);
   save();
+}
+function drawShiftOrder() {
+  if (!shift || !shift.order) return;
+  var s = posOf(shift.order);
+  var bob = Math.sin(now() / 300) * 3;
+  ctx.save();
+  ctx.font = "26px serif"; ctx.textAlign = "center";
+  ctx.strokeStyle = "rgba(255,209,102,.85)"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(s.x, s.y - 58 + bob, 17 + Math.sin(now() / 300) * 2, 0, 6.29); ctx.stroke();
+  ctx.fillText("🧾", s.x, s.y - 50 + bob);
+  ctx.restore();
 }
 function endShift() {
   var pay = 25 + shift.served * 5;
@@ -1002,107 +836,11 @@ var lastT = performance.now();
 var loopRunning = false;
 
 function makeNPCs(place) {
-  var p = PLACES[place];
+  /* v2.14: the town's people are gone — BugzVille is being prepped
+     for real players on a future server, so the AI townsfolk, the
+     Pet Shop's keeper and the house residents were all retired.
+     Ash is his own entity (below) — the player's dog, and he stays. */
   npcs = [];
-  seatClaims = [];
-  /* night schedules (v2.5): outdoor places empty out after dark,
-     while the Club picks up a couple of extra night owls */
-  var nightNow = phaseOf(clockMinutes()) === "night";
-  if (place === "mia" || place === "leo") {
-    /* the resident is home (v1.2) */
-    var res = place === "mia"
-      ? { name: "Mia", look: NPC_LOOKS[0] }
-      : { name: "Leo", look: NPC_LOOKS[1] };
-    npcs.push({
-      id: "resident", name: res.name,
-      x: .5, y: .62, tx: .5, ty: .62, moving: false, wait: 2000, walk: 0,
-      skin: res.look.skin, hair: res.look.hair, shirt: res.look.shirt,
-      hairStyle: place === "mia" ? "long" : "classic",
-      action: null, actionT: 0, chatT: 6000
-    });
-    return;
-  }
-  var npcCount = p.n;
-  if (nightNow) npcCount = place === "club" ? Math.min(10, p.n + 2) : (p.kind === "outdoor" ? 2 : p.n);
-  var startI = 0;
-  if (place === "petshop") {
-    /* Poppy keeps the Pet Shop (v2.13): she minds the counter and
-       greets you at the door; the rest of the count are shoppers */
-    npcs.push({
-      id: "shopkeeper", name: "Poppy",
-      x: .5, y: .12, tx: .5, ty: .12, moving: false, wait: 2000, walk: 0,
-      skin: "#f2dcc9", hair: "#b5452b", shirt: "#ff8a4c",
-      hairStyle: "bun",
-      action: null, actionT: 0, chatT: 9000, shopkeeper: true
-    });
-    startI = 1;
-  }
-  for (var i = startI; i < npcCount; i++) {
-    var look = NPC_LOOKS[(i + place.length) % NPC_LOOKS.length];
-    var x = rnd(p.wx[0], p.wx[1]), y = rnd(.46, .84);
-    var npcName = NPC_NAMES[(i + place.length * 3) % NPC_NAMES.length];
-    if (npcName === "Ash") npcName = "Asher"; /* Ash is the player's dog now (v0.7) */
-    npcs.push({
-      id: "n" + i, name: npcName,
-      x: x, y: y, tx: x, ty: y, moving: false, wait: rnd(600, 4000), walk: 0,
-      skin: look.skin, hair: look.hair, shirt: look.shirt,
-      hairStyle: HAIRSTYLES[(i + place.length) % HAIRSTYLES.length].id,
-      action: null, actionT: 0, chatT: rnd(8000, 26000)
-    });
-  }
-}
-
-/* --- NPC routines (v1.8): stroll between buildings, sit on seats, wave back --- */
-var seatClaims = [];
-function findSeat(n) {
-  var placed = S.placed[S.place] || [];
-  var best = null, bestD = Infinity;
-  for (var i = 0; i < placed.length; i++) {
-    var def = itemDef(placed[i].id);
-    if (!def || (def.kind !== "sofa" && def.kind !== "chair" && def.kind !== "beanbag")) continue;
-    if (seatClaims.indexOf(placed[i]) >= 0) continue;
-    var d = Math.hypot(placed[i].x - n.x, placed[i].y - n.y);
-    if (d < bestD) { bestD = d; best = placed[i]; }
-  }
-  return best;
-}
-function npcDecide(n) {
-  var p = PLACES[S.place];
-  if (n.shopkeeper) { /* Poppy stays behind her counter (v2.13) */
-    n.mode = "roam";
-    setActorTarget(n, rnd(.38, .62), rnd(.07, .16));
-    n.moving = true;
-    return;
-  }
-  var r = Math.random();
-  if (r < .38) {
-    var seat = findSeat(n);
-    if (seat) {
-      n.mode = "sit"; n.seatRef = seat; seatClaims.push(seat);
-      setActorTarget(n, seat.x, seat.y + .01);
-      n.moving = true;
-      return;
-    }
-  }
-  if (S.place === "downtown" && r < .78) { /* stroll between the storefronts */
-    var b = pick(BUILDINGS);
-    n.mode = "roam";
-    n.tx = clamp(b.x + rnd(-.035, .035), .06, .94); n.ty = rnd(.76, .86); n.path = null;
-    n.moving = true;
-    return;
-  }
-  n.mode = "roam";
-  if (isIso()) setActorTarget(n, rnd(.12, .88), rnd(.14, .88));
-  else if (S.weather && S.weather.kind === "rain" && p.kind === "outdoor") {
-    /* rain (v2.5): folks hover near doorways and awnings instead of
-       wandering the open street */
-    if (S.place === "downtown") { var rb = pick(BUILDINGS); n.tx = clamp(rb.x + rnd(-.04, .04), .06, .94); n.ty = rnd(.76, .85); }
-    else if (S.place === "neighborhood") { var rh = pick(HOUSES); n.tx = clamp(rh.x + rnd(-.05, .05), .06, .94); n.ty = rnd(.78, .86); }
-    else { n.tx = rnd(p.wx[0], p.wx[1]); n.ty = rnd(.46, .86); }
-    n.path = null;
-  }
-  else { n.tx = rnd(p.wx[0], p.wx[1]); n.ty = rnd(.46, .86); n.path = null; }
-  n.moving = true;
 }
 
 /* --- primitives --- */
@@ -1355,7 +1093,7 @@ function arcadeCabAt(p) {
 }
 
 /* ---------------- THE PET SHOP (v2.13) ----------------
-   Downtown's sixth storefront: an iso room where Poppy minds a
+   Downtown's sixth storefront: an iso room with a self-serve
    counter and two shelves of pet goods. Clicking the counter (or
    either shelf) opens the Pet Shop sheet — treats, the fetch ball
    and collar colours, all paid from the shared wallet. */
@@ -1587,7 +1325,7 @@ function buildPrizes() {
    colours can be re-worn from here for free. Red is always free. */
 function buildPetShop() {
   var pet = petState();
-  var html = '<p class="hint">Poppy beams at Ash. "Everything here is for him." You have <b>' + fmt(S.coins) + "</b> coins — " +
+  var html = '<p class="hint">The sign over the counter reads: "Everything here is for him." 🐾 You have <b>' + fmt(S.coins) + "</b> coins — " +
     "🦴 <b>" + pet.treats + "</b> Gourmet Biscuit" + (pet.treats === 1 ? "" : "s") + " in your pocket" +
     (pet.ball ? ", a 🎾 Fetch Ball" : "") + ", and Ash is wearing his <b>" + collarDef().n + "</b> collar.</p>";
   html += '<div class="section-t">For Ash</div><div class="grid">';
@@ -1741,44 +1479,17 @@ function setRainSound(on2) {
     setTimeout(function () { try { rn.src.stop(); } catch (e) {} }, 1200);
   }
 }
-/* phase changes move the town: at night outdoor NPCs head home (a
-   couple of night owls stay out; the Club fills up instead), and at
-   dawn the town wakes back up. */
+/* phase changes move the town clock's mood (v2.14: no townsfolk
+   left to send home — the lines are town announcements now). */
 var lastPhase = null;
 function onPhaseChange(ph, prev) {
   updateClockChip();
   if (ph === "night" && prev !== "night") {
-    var p = PLACES[S.place];
-    if (p && p.kind === "outdoor") {
-      var keep = 2;
-      npcs.slice().forEach(function (n) {
-        if (n.visitor || n.party) return;
-        if (keep > 0) { keep--; return; }
-        sendHome(n);
-      });
-      chatLine("Town", "Night falls over BugzVille 🌙 Most folks are heading home.", true);
-    }
+    chatLine("Town", "Night falls over BugzVille 🌙", true);
   }
   if (ph === "morning" && prev === "night") {
-    var p2 = PLACES[S.place];
-    if (p2 && p2.kind === "outdoor") { makeNPCs(S.place); renderPeople(); }
     chatLine("Town", "A new morning in BugzVille ☀️", true);
   }
-}
-function sendHome(n) {
-  if (n.seatRef) {
-    var ci = seatClaims.indexOf(n.seatRef);
-    if (ci >= 0) seatClaims.splice(ci, 1);
-    n.seatRef = null;
-  }
-  n.action = null; n.mode = "gohome";
-  var tx = .06, ty = .86;
-  if (S.place === "downtown") { var b = pick(BUILDINGS); tx = b.x; ty = .87; }
-  else if (S.place === "neighborhood") { var h = pick(HOUSES); tx = h.x; ty = .87; }
-  else { tx = Math.random() < .5 ? .06 : .94; }
-  setActorTarget(n, tx, ty);
-  n.moving = true;
-  if (Math.random() < .3) say(n.name, pick(["Heading home 🌙", "Night night, town!", "See you tomorrow!"]), n.x, n.y - .1);
 }
 /* the day/night + weather grading pass, drawn over the world */
 function drawDayGrade(place) {
@@ -3081,7 +2792,6 @@ function draw(t) {
     var isp = posOf(it);
     list.push({ t: "item", d: isp.d - (idef && idef.kind === "rug" ? .6 : 0), sp: isp, it: it });
   });
-  npcs.forEach(function (n) { var nsp = posOf(n); list.push({ t: "npc", d: nsp.d, sp: nsp, n: n }); });
   if (ballRun && ballRun.phase !== "return") { /* v2.13: the loose ball, in the air or waiting to be fetched */
     var blp = ballRun.phase === "fly"
       ? (function () { var pr = clamp((now() - ballRun.t0) / 480, 0, 1); return { x: lerp(ballRun.fx, ballRun.x, pr), y: lerp(ballRun.fy, ballRun.y, pr), arc: Math.sin(pr * Math.PI) }; })()
@@ -3102,17 +2812,6 @@ function draw(t) {
         ctx.beginPath(); ctx.ellipse(o.sp.x, o.sp.y, 36 * k, 13 * k, 0, 0, Math.PI * 2); ctx.stroke();
         ctx.setLineDash([]);
       }
-    } else if (o.t === "npc") {
-      var n = o.n;
-      drawPerson(o.sp.x, o.sp.y, k * 1.05, n, { walk: n.walk, action: n.action, actionT: n.actionT, hairStyle: n.hairStyle, face: n.face, moving: n.moving });
-      if (n.pendingOrder) {
-        ctx.font = Math.round(17 * k) + "px serif";
-        ctx.textAlign = "center";
-        ctx.fillText(n.pendingOrder === "cafe" ? "☕" : "🧺", o.sp.x, o.sp.y - 56 * k + Math.sin(t * .006 + n.x * 20) * 2.5);
-      }
-      ctx.font = "800 " + Math.round(11 * k) + "px Nunito, sans-serif";
-      ctx.textAlign = "center"; ctx.fillStyle = "rgba(27,20,48,.55)";
-      ctx.fillText(n.name, o.sp.x, o.sp.y + 12 * k);
     } else if (o.t === "ball") {
       /* v2.13: tennis ball — arcs while thrown, sits on the ground waiting */
       var bLift = (o.arc || 0) * 34 * k;
@@ -3188,6 +2887,7 @@ function draw(t) {
   }
   drawFishing(t);
   drawBubbles(t);
+  drawShiftOrder();
   drawEmotes(t);
   updateParticles(dt);
   updateActors(dt);
@@ -3221,7 +2921,6 @@ function updateActors(dt) {
   if (lastPhase === null) lastPhase = phNow;
   else if (phNow !== lastPhase) { var prevPh = lastPhase; lastPhase = phNow; onPhaseChange(phNow, prevPh); }
   ensureWeather();
-  updateParty();
   clockUiT += dt; clockSaveT += dt;
   if (clockUiT > 900) { clockUiT = 0; updateClockChip(); }
   if (clockSaveT > 20000) { clockSaveT = 0; save(); }
@@ -3229,18 +2928,14 @@ function updateActors(dt) {
   if (shift) {
     if (now() >= shift.endsAt) {
       endShift();
-    } else if (now() >= shift.nextOrder && npcs.length) {
+    } else if (!shift.order && now() >= shift.nextOrder) {
       shift.nextOrder = now() + rnd(3000, 5000);
-      var cust = npcs[Math.floor(Math.random() * npcs.length)];
-      if (!cust.pendingOrder) {
-        cust.pendingOrder = shift.place;
-        cust.orderAt = now();
-        say(cust.name, pick(ORDERS[shift.place]), cust.x, cust.y - .1);
-      }
+      var cp = SHIFT_COUNTER[shift.place] || { x: .5, y: .3 };
+      shift.order = { x: cp.x, y: cp.y, at: now() };
+      say("🧾 Order", pick(ORDERS[shift.place]), cp.x, cp.y - .1);
+    } else if (shift.order && now() - shift.order.at > 12000) {
+      shift.order = null; /* the order went cold */
     }
-  }
-  for (var oi = 0; oi < npcs.length; oi++) {
-    if (npcs[oi].pendingOrder && now() - npcs[oi].orderAt > 9000) npcs[oi].pendingOrder = null;
   }
   if (player.action) {
     player.actionT += dt;
@@ -3289,65 +2984,6 @@ function updateActors(dt) {
     else if (ballRun && ballRun.phase === "return") deliverBall(); /* v2.13: fetched! */
   }
 
-  var p = PLACES[S.place];
-  for (var i = 0; i < npcs.length; i++) {
-    var n = npcs[i];
-    /* heading home for the night (v2.5): walk to the door, then gone */
-    if (n.mode === "gohome") {
-      if (n.moving) {
-        var gsm = stepActor(n, dt, .0003, .011);
-        if (!gsm) { npcs.splice(i, 1); i--; renderPeople(); }
-      } else { npcs.splice(i, 1); i--; renderPeople(); }
-      continue;
-    }
-    n.chatT -= dt;
-    if (n.chatT <= 0) {
-      n.chatT = rnd(14000, 40000);
-      if (n.party) { if (Math.random() < .65) say(n.name, partyLine(), n.x, n.y - .1); }
-      else if (Math.random() < .35) say(n.name, pick(CHATTER), n.x, n.y - .1);
-    }
-    /* routines (v1.8): sitting is a state of its own */
-    if (n.mode === "sitting") {
-      if (now() > (n.sitUntil || 0)) {
-        n.action = null; n.mode = "roam"; n.wait = rnd(600, 2200);
-        if (n.seatRef) {
-          var ci = seatClaims.indexOf(n.seatRef);
-          if (ci >= 0) seatClaims.splice(ci, 1);
-          n.seatRef = null;
-        }
-      }
-      continue;
-    }
-    if (n.mode === "sit" && !n.moving) { /* arrived at the seat — settle in */
-      n.mode = "sitting";
-      n.action = "sit"; n.actionT = 0;
-      n.sitUntil = now() + rnd(6000, 14000);
-      if (n.seatRef) { n.x = n.seatRef.x; n.y = n.seatRef.y + .015; }
-      continue;
-    }
-    if (n.action) {
-      n.actionT += dt;
-      if (n.actionT > 3000) { n.action = null; n.actionT = 0; }
-      continue;
-    }
-    /* wave at the player when they wander close */
-    if (!n.moving && (!n.waveCd || now() > n.waveCd)) {
-      var pd = Math.hypot(n.x - player.x, n.y - player.y);
-      if (pd < .15 && Math.random() < .3) {
-        n.waveCd = now() + 20000;
-        n.action = "wave"; n.actionT = 0;
-        spawnEmote(n, "👋");
-        if (Math.random() < .5) say(n.name, pick(["oh hi!", "hey hey 👋", "nice to see you!"]), n.x, n.y - .1);
-        continue;
-      }
-    }
-    n.wait -= dt;
-    if (!n.moving && n.wait <= 0) npcDecide(n);
-    if (n.moving) {
-      var stillMoving = stepActor(n, dt, .00022, .011);
-      if (!stillMoving) { n.moving = false; n.walk = 0; if (n.mode !== "sit") n.wait = rnd(1500, 7000); }
-    }
-  }
   updateAmbient(dt);
 }
 
@@ -3496,13 +3132,8 @@ stage.addEventListener("pointerdown", function (e) {
     return;
   }
 
-  /* 1) people first */
-  var best = null, bestD = Infinity;
-  for (var n = 0; n < npcs.length; n++) {
-    var d = distPx(npcs[n], px);
-    if (d < 52 * k && d < bestD) { best = npcs[n]; bestD = d; }
-  }
-  if (best) { talkTo(best); return; }
+  /* 1) a shift order waiting at the counter (v2.14) */
+  if (shift && shift.order && distPx(shift.order, px) < 62 * k + 14) { serveOrder(); return; }
 
   /* 2) objects */
   var placed = S.placed[S.place] || [];
@@ -3613,34 +3244,6 @@ stage.addEventListener("contextmenu", function (e) {
     if (petState().ball) ashItems.push({ label: "🎾 Throw Ball", fn: throwBall }); /* v2.13 */
     ashItems.push({ label: "❤️ Love", fn: function () { spawnEmote(ash, "❤️"); petAsh(); } });
     openCtx(e.clientX, e.clientY, "🐶 Ash · " + ashTierName() + (S.ash.bond ? " · " + S.ash.bond + "❤️" : ""), ashItems);
-    return;
-  }
-  var bn = null, bd = Infinity;
-  for (var n = 0; n < npcs.length; n++) {
-    var d = distPx(npcs[n], px);
-    if (d < 56 * k && d < bd) { bn = npcs[n]; bd = d; }
-  }
-  if (bn) {
-    var nItems = [];
-    if (shift && bn.pendingOrder) nItems.push({ label: "🍽️ Serve order (+8c)", fn: (function (npc) { return function () { talkTo(npc); }; })(bn) });
-    nItems.push({ label: "👋 Say hi", fn: (function (npc) { return function () { talkTo(npc); }; })(bn) });
-    nItems.push({ label: "🎁 Give a gift…", fn: (function (npc, mx, my) { return function () {
-      var opts = giftOptions();
-      if (!opts.length) { toast("Nothing to give — catch a fish 🎣 or buy decor in the Shop first"); sfx("error"); return; }
-      openCtx(mx, my, "Gift for " + npc.name, opts.slice(0, 6).map(function (o) {
-        return { label: o.label, fn: function () { giveGift(npc, o); } };
-      }));
-    }; })(bn, e.clientX, e.clientY) });
-    nItems.push({ label: "❤️ Send love", fn: (function (npc) { return function () {
-      spawnEmote(npc, "❤️"); spawnEmote(player, "❤️");
-      npc.action = "wave"; npc.actionT = 0;
-      say(npc.name, pick(["aww ❤️", "❤️❤️", "you're sweet!", "right back at you!"]), npc.x, npc.y - .1);
-      sfx("pop");
-    }; })(bn) });
-    nItems.push({ label: "🎵 Dance together", fn: (function (npc) { return function () {
-      dance(); npc.action = "dance"; npc.actionT = 0; spawnEmote(npc, "🎵");
-    }; })(bn) });
-    openCtx(e.clientX, e.clientY, bn.name + " · " + friendTier(bn.name) + (friendPts(bn.name) ? " · " + friendPts(bn.name) + "❤️" : ""), nItems);
     return;
   }
   var placed = S.placed[S.place] || [];
@@ -3815,42 +3418,11 @@ function work() {
   toast("Worked a shift: +" + pay + " coins");
   sfx("coin"); qTick("coins2k");
 }
-var POPPY_LINES = [
-  "The Gourmet Biscuits? Ash's favourite. 🦴",
-  "A new collar colour would suit him so well! ✨",
-  "He's such a good boy. They all are. 🐶",
-  "The fetch ball — best 60 coins in town, promise. 🎾",
-  "Premium treats today? Someone's spoiled. ❤️",
-  "Click the counter whenever you're ready to shop 🐾"
-];
-function talkTo(n) {
-  if (shift && n.pendingOrder) { serveOrder(n); return; }
-  n.action = "wave"; n.actionT = 0;
-  spawnEmote(n, "👋");
-  if (!n.talkCd || now() > n.talkCd) { n.talkCd = now() + 30000; addFriend(n.name, 2); } /* friendship (v2.2) */
-  say(n.name, n.shopkeeper ? pick(POPPY_LINES) : pick(REPLIES), n.x, n.y - .1);
-  say(S.player.name, "Hi " + n.name + "!", player.x, player.y - .12);
-  addXP(2); S.stats.waves++; qTick("wave5"); sfx("pop");
-  setPlayerTarget(n.x + .06, n.y);
-  /* greeted NPCs sometimes wander over to you (v1.8) */
-  if (Math.random() < .5 && n.mode !== "sitting" && n.mode !== "sit") {
-    var gd = Math.hypot(n.x - player.x, n.y - player.y);
-    if (gd > .12) { setActorTarget(n, player.x - .07, player.y + .01); n.moving = true; }
-  }
-}
 function wave() {
   player.action = "wave"; player.actionT = 0;
   S.stats.waves++; qTick("wave5");
   spawnEmote(player, "👋");
   say(S.player.name, pick(["Hey everyone! 👋", "Hi hi!", "Hello town!", "👋👋"]), player.x, player.y - .12);
-  npcs.slice(0, 3).forEach(function (n, i) {
-    setTimeout(function () {
-      n.action = "wave"; n.actionT = 0;
-      spawnEmote(n, "👋");
-      if (!n.fWaveCd || now() > n.fWaveCd) { n.fWaveCd = now() + 60000; addFriend(n.name, 1); } /* friendship (v2.2) */
-      say(n.name, pick(["👋", "hey!", "hi there!", "hello!"]), n.x, n.y - .1);
-    }, 260 * (i + 1));
-  });
   sfx("pop"); addXP(3); burst(player.x, player.y - .1, "#8a5cff", 8);
 }
 function dance() {
@@ -3858,9 +3430,6 @@ function dance() {
   S.stats.dances++; qTick("dance1");
   spawnEmote(player, "🎵");
   say(S.player.name, pick(["🕺", "💃", "Feeling the beat!", "Dance party!"]), player.x, player.y - .12);
-  npcs.slice(0, 2).forEach(function (n, i) {
-    setTimeout(function () { n.action = "dance"; n.actionT = 0; spawnEmote(n, "🎵"); }, 300 * i);
-  });
   addXP(4); sfx("coin");
 }
 function sitAction() {
@@ -3907,7 +3476,7 @@ function goTo(place) {
   amb.birds = []; /* no birds indoors (v2.1) */
   closeCtx();
   fishing = null;
-  if (shift && shift.place !== place) { shift = null; npcs.forEach(function (n) { n.pendingOrder = null; }); }
+  if (shift && shift.place !== place) shift = null;
   S.place = place;
   ballRun = null; /* v2.13: a thrown ball stays behind — Ash keeps the ball itself, it's his */
   var p = PLACES[place];
@@ -3933,7 +3502,6 @@ function goTo(place) {
     toast("First visit to " + p.name + "! +8 XP");
   }
   qTick("visit3");
-  if (place === "home") maybeVisitor(); /* a Friend may drop by (v2.2) */
   maybeAshGift(false); /* v2.12: Ash may have found a stick */
   if (place === "bank") { /* daily allowance hint, once a day (v1.8) */
     rollDay();
@@ -3942,16 +3510,10 @@ function goTo(place) {
       setTimeout(function () { toast("Your daily allowance is waiting at the counter 💰"); }, 700);
     }
   }
-  if (place === "petshop") { /* Poppy's welcome (v2.13) */
-    setTimeout(function () {
-      for (var gi = 0; gi < npcs.length; gi++) if (npcs[gi].shopkeeper) {
-        spawnEmote(npcs[gi], "👋");
-        say("Poppy", pick(["Welcome to the Pet Shop! 🐾", "Well hello! Come to spoil Ash? 🐶", "Treats, balls and collars — step right up! 🐾"]), npcs[gi].x, npcs[gi].y - .1);
-        break;
-      }
-    }, 650);
+  if (place === "petshop") { /* v2.14: self-serve — no shopkeeper any more */
+    setTimeout(function () { toast("Welcome to the Pet Shop! 🐾 Click the counter to shop"); }, 650);
   }
-  renderPeople(); save();
+  save();
   sfx(PLACES[place].kind === "indoor" ? "door" : "click"); /* door chime indoors (v2.3) */
   setMusicMode(place === "club" ? "club" : "town"); /* Club theme crossfade (v2.3) */
 }
@@ -3980,28 +3542,6 @@ function renderQuestMini() {
       '<div class="rw">+' + q.coins + " coins · +" + q.gems + "◆</div></div>";
   }).join("");
 }
-function renderPeople() {
-  var box = $("#peopleList"); if (!box) return;
-  var near = npcs.slice(0, 6);
-  if (!near.length) { box.innerHTML = '<div class="empty" style="padding:8px">Nobody here right now.</div>'; return; }
-  box.innerHTML = near.map(function (n) {
-    var fp = friendPts(n.name);
-    var fline = fp > 0
-      ? friendHearts(n.name) + " " + fp + " · " + friendTier(n.name)
-      : "New face — say hi!";
-    return '<button class="person" data-npc="' + n.id + '">' +
-      '<span class="av" style="background:' + n.shirt + '">' + esc(n.name[0]) + "</span>" +
-      "<span><span class=\"nm\">" + esc(n.name) + '</span><span class="st">in ' + esc(PLACES[S.place].name) + '</span><span class="st">' + fline + "</span></span>" +
-      '<span class="go">Say hi</span></button>';
-  }).join("");
-  $$("[data-npc]", box).forEach(function (el) {
-    el.onclick = function () {
-      var id = el.dataset.npc;
-      for (var i = 0; i < npcs.length; i++) if (npcs[i].id === id) { talkTo(npcs[i]); break; }
-    };
-  });
-}
-
 /* ---------------- CHAT ---------------- */
 function chatLine(who, text, sys) {
   var log = $("#chatLog");
@@ -4021,19 +3561,9 @@ $("#chatForm").addEventListener("submit", function (e) {
   chatLine(S.player.name, v);
   say(S.player.name, v, player.x, player.y - .12);
   S.stats.chats++; qTick("chat3"); addXP(2);
-  var responders = npcs.slice().sort(function () { return Math.random() - .5; }).slice(0, 2);
-  responders.forEach(function (n, i) {
-    setTimeout(function () {
-      var r = pick(REPLIES);
-      chatLine(n.name, r);
-      say(n.name, r, n.x, n.y - .1);
-      n.action = "wave"; n.actionT = 0;
-      spawnEmote(n, "👋");
-    }, 900 + i * 1500);
-  });
 });
 
-/* ---------------- SHEETS ---------------- */
+/* ---------------- SHEETS ---------------- *//* ---------------- SHEETS ---------------- */
 var sheet = $("#sheet"), scrim = $("#scrim");
 var sheetKind = null;
 
@@ -4042,11 +3572,10 @@ var SHEET_META = {
   dealer: ["Car lot", "Buy a car, then park it anywhere"],
   closet: ["Closet", "Change your look"],
   map: ["Town map", "Walk anywhere"],
-  friends: ["People", "Say hi for XP"],
   quests: ["Daily quests", "Resets each day"],
   bank: ["Bank", "Coins, gems and your daily allowance — or collect it at the counter"],
   prizes: ["Prize Counter", "Trade Arcade tickets for exclusive goodies"],
-  petshop: ["Pet Shop", "Treats, toys and collars for Ash — Poppy minds the counter"],
+  petshop: ["Pet Shop", "Treats, toys and collars for Ash — self-serve at the counter"],
   profile: ["Your profile", "Everything you've done"],
   decorate: ["Decorate", "Wallpaper, floors & placed items for this place"]
 };
@@ -4062,7 +3591,6 @@ function openSheet(kind, arg) {
   else if (kind === "dealer") buildDealer();
   else if (kind === "closet") buildCloset();
   else if (kind === "map") buildMap();
-  else if (kind === "friends") buildFriends();
   else if (kind === "quests") buildQuests();
   else if (kind === "bank") buildBank();
   else if (kind === "profile") buildProfile();
@@ -4261,27 +3789,6 @@ function buildMap() {
   }).join("");
   $$("[data-warp]", $("#sheetBody")).forEach(function (b) {
     b.onclick = function () { goTo(b.dataset.warp); closeSheet(); };
-  });
-}
-
-function buildFriends() {
-  var all = npcs.slice(0, 8);
-  var body = '<div class="section-t">People in ' + esc(PLACES[S.place].name) + "</div>";
-  if (!all.length) body += '<div class="empty"><span class="big">👋</span>Nobody here. Try Downtown, the Park or the Club.</div>';
-  else body += all.map(function (n) {
-    var fp = friendPts(n.name);
-    return '<div class="h-row">' +
-      '<span class="sw" style="display:grid;place-items:center;font-family:Fredoka,sans-serif;font-weight:700;color:#fff;background:' + n.shirt + '">' + esc(n.name[0]) + "</span>" +
-      "<span><span class=\"t\">" + esc(n.name) + '</span><br><span class="s">' + (fp > 0 ? friendHearts(n.name) + " " + fp + " · " + friendTier(n.name) : "hanging out nearby") + "</span></span>" +
-      '<button class="act" data-hi="' + n.id + '">Say hi</button></div>';
-  }).join("");
-  body += '<p class="hint">Saying hi gives +2 XP and counts toward the daily "Say hello" quest. Talking, waving and gifts build friendship ❤️ — right-click someone to give them a gift. At 30❤️ they become a Friend and may visit your home.</p>';
-  $("#sheetBody").innerHTML = body;
-  $$("[data-hi]", $("#sheetBody")).forEach(function (b) {
-    b.onclick = function () {
-      var id = b.dataset.hi;
-      for (var i = 0; i < npcs.length; i++) if (npcs[i].id === id) { talkTo(npcs[i]); break; }
-    };
   });
 }
 
@@ -4535,7 +4042,6 @@ $("#clockPill").onclick = function () {
   sfx("click");
 };
 $("#profileBtn").onclick = function () { openSheet("profile"); };
-$("#btnWaveAll").onclick = function () { wave(); };
 /* v1.1: the old Actions dock buttons are gone — every action now lives
    in the right-click menus (see the contextmenu handler above). */
 
@@ -4737,6 +4243,7 @@ $("#startBtn").onclick = function () {
    CREDITS_MD is CREDITS.md embedded verbatim so the LPC sprite
    attributions are readable without leaving the game. */
 var VERSIONS = [
+  { v: "2.14.0", t: "The Quiet Town", n: "The AI townsfolk have moved out — Mia, Leo, Poppy and the whole cast are gone, and so are friendship hearts, gifts to NPCs, house parties and home visitors. The town is being prepped for real players on a future server. Shops are self-serve now: the Pet Shop counter and shelves open the sheet directly, and Café/Market shift orders arrive as tickets at the counter — click one to serve it. Ash stays, of course: he is your dog, and feeding, fetch, stick gifts and collars all work exactly as before. Mia's and Leo's houses stay too, as quiet empty houses with their furniture. Old saves load fine — the old friendship data is simply dropped." },
   { v: "2.13.0", t: "The Pet Shop", n: "Downtown gains a sixth storefront: the Pet Shop, where Poppy minds the counter. Everything in it is for Ash. Gourmet Biscuits (25c) are premium treats — feed him one from his right-click menu for double the bond and XP of a fridge snack. The Fetch Ball (60c) unlocks Throw Ball: Ash chases it down, picks it up and brings it back, +1 bond a fetch (up to 3 a day). And collar colours (40c each — Blue, Green, Purple, Gold) replace his classic red anywhere he goes: town, My Rooms and the Yard all draw the collar he's actually wearing, and red stays free forever. Purchases live in your town save, so an old save just wakes up with the red collar, no ball and an empty treat pocket." },
   { v: "2.12.0", t: "Ash care", n: "Ash has a bond of his own now. Right-click him and Feed Ash — a fridge snack, once per in-game day — or feed him from the My Rooms Kitchen (grab a snack from the fridge, then click Ash to share it). Feeding and petting grow his bond through the same tiers as your town friendships (Friendly, Friend, Best friend), and he does a happy spin with hearts every time he's fed — Best friends get extra sparkle. And now and then, when you arrive somewhere or a new day rolls in, Ash trots up carrying a stick and drops it at your feet for coins or XP — the better your bond, the better the gift. His bond lives in your town save, so it follows you between town and rooms." },
   { v: "2.11.1", t: "Yard photos", n: "The Yard takes photos now. Photo mode's Save photo button used to wave you indoors — the Yard is a CSS scene with no canvas to rasterise — but now the game captures the Yard itself into the same framed BugzVille PNG as the indoor rooms, white border and watermark included. Rain, snow and night shots included, whatever the sky is doing. Nothing else changed: the Yard is still the same CSS scene it always was." },
@@ -4888,7 +4395,7 @@ function startGame() {
   updateHud();
   renderQuestMini();
   goTo(S.place);
-  chatLine("Town", "Welcome to BugzVille, " + S.player.name + "! Click to walk — and right-click anything (people, buildings, Ash, even yourself) for actions. Try walking into the Café downtown!", true);
+  chatLine("Town", "Welcome to BugzVille, " + S.player.name + "! Click to walk — and right-click anything (buildings, furniture, Ash, even yourself) for actions. Try walking into the Café downtown!", true);
   chatLine("Town", "Try the Shop for furniture, the Car lot for wheels, and the Bank for your daily bonus.", true);
   if (!loopRunning) { loopRunning = true; lastT = performance.now(); requestAnimationFrame(draw); }
 }

@@ -170,16 +170,6 @@ room.addEventListener("click", (event) => {
   }
 });
 
-$("#npc").addEventListener("click", (event) => {
-  event.stopPropagation();
-  const lines = ["Hi Jake! Ready for an adventure?", "I found the cutest lamp today.", "Let's decorate this place together!"];
-  const line = lines[Math.floor(Math.random() * lines.length)];
-  chatBubble.textContent = line;
-  chatBubble.classList.add("show");
-  clearTimeout(chatBubble.timer);
-  chatBubble.timer = setTimeout(() => chatBubble.classList.remove("show"), 2600);
-});
-
 $("#chatForm").addEventListener("submit", (event) => {
   event.preventDefault();
   const input = $("#chatInput");
@@ -193,22 +183,6 @@ $("#chatForm").addEventListener("submit", (event) => {
   $("#chatFeed").scrollTop = $("#chatFeed").scrollHeight;
   input.value = "";
   gainXP(2);
-  setTimeout(() => {
-    const replies = [
-      ["Mia", "mia", "That sounds fun! 💛"],
-      ["Leo", "leo", "Yo, for real!"],
-      ["Mia", "mia", "Come check out the yard later! 🌳"],
-      ["Leo", "leo", "Ash agrees, he told me. 🐾"],
-    ];
-    const [name, cls, text] = replies[Math.floor(Math.random() * replies.length)];
-    const reply = document.createElement("div");
-    reply.className = "chat-message";
-    reply.innerHTML = `<div class="chat-avatar ${cls}">${name[0]}</div><div><strong></strong><p></p></div>`;
-    $("strong", reply).textContent = name;
-    $("p", reply).textContent = text;
-    $("#chatFeed").append(reply);
-    $("#chatFeed").scrollTop = $("#chatFeed").scrollHeight;
-  }, 900);
 });
 
 $$("[data-right-tab]").forEach((tab) => {
@@ -246,12 +220,11 @@ $$(".nav-item").forEach((item) => {
       persist();
       showToast(`Outfit: ${OUTFITS[outfit]}`);
     }
-    else if (item.dataset.panel === "friends") openFriends();
   });
 });
 
 $("#closeShop").addEventListener("click", closeShop);
-backdrop.addEventListener("click", () => { closeShop(); closeFriends(); });
+backdrop.addEventListener("click", () => { closeShop(); });
 
 $("#editButton").addEventListener("click", () => {
   editMode = !editMode;
@@ -376,7 +349,7 @@ $$(".furniture").forEach((item) => {
 
 /* ===== v0.9: Kitchen — fridge snacks + stove cooking ===== */
 const SNACKS = ["a leftover slice of pizza 🍕", "a cheese stick 🧀", "grapes 🍇", "a cookie 🍪", "yogurt 🥄", "an apple 🍎"];
-const SNACK_LINES = ["Mia: Midnight snack run? Same. 💛", "Leo: Save me a bite! 😄", "Mia: The fridge light is our nightlight now.", "Leo: Chef Jake strikes again."];
+const SNACK_LINES = ["Midnight snack run? Same. 💛", "Save a bite for Ash! 😄", "The fridge light is our nightlight now.", "Chef mode: ON. 🍳"];
 const DISHES = ["Pancakes", "Grilled cheese", "Pasta", "Stir fry", "Tomato soup", "Quesadillas"];
 /* ===== v2.12: Ash care — the bond lives in the TOWN save =====
    Feeding and the bond are town systems (game.js); the rooms read
@@ -510,15 +483,6 @@ let savedTheme = "galaxy";
 try { savedTheme = localStorage.getItem("yoworld-theme") || "galaxy"; } catch {}
 setTheme(savedTheme, false);
 
-$("#npcLeo").addEventListener("click", (event) => {
-  event.stopPropagation();
-  const lines = ["Yo! Check out the new themes up top.", "I call dibs on the gaming desk.", "Ash has been guarding that rug all day."];
-  chatBubble.textContent = lines[Math.floor(Math.random() * lines.length)];
-  chatBubble.classList.add("show");
-  clearTimeout(chatBubble.timer);
-  chatBubble.timer = setTimeout(() => chatBubble.classList.remove("show"), 2600);
-});
-
 $("#pet").addEventListener("click", (event) => {
   event.stopPropagation();
   /* v2.12: in the Kitchen, a fridge snack in hand feeds Ash instead */
@@ -546,34 +510,6 @@ $("#coinStar").addEventListener("click", (event) => {
 
 const OUTFITS = ["Everyday", "Sunny Yellow", "Galaxy Purple", "Forest Green"];
 if (outfit) avatar.classList.add(`outfit-${outfit}`);
-
-const friendsDrawer = $("#friendsDrawer");
-function openFriends() {
-  friendsDrawer.classList.add("open");
-  friendsDrawer.setAttribute("aria-hidden", "false");
-  backdrop.classList.add("show");
-}
-function closeFriends() {
-  friendsDrawer.classList.remove("open");
-  friendsDrawer.setAttribute("aria-hidden", "true");
-  backdrop.classList.remove("show");
-}
-$("#closeFriends").addEventListener("click", closeFriends);
-$$(".friend-row").forEach((row) => {
-  row.addEventListener("click", () => {
-    closeFriends();
-    if (row.dataset.friend === "Ash") {
-      chatBubble.textContent = "Ash: Woof! 🐾";
-      showToast("You pet Ash. He is a good boy.");
-    } else {
-      chatBubble.textContent = row.dataset.friend === "Mia" ? "Mia: Hi Jake! Love this room! 💛" : "Leo: Yo! Come visit my place!";
-      showToast(`You said hi to ${row.dataset.friend}`);
-    }
-    chatBubble.classList.add("show");
-    clearTimeout(chatBubble.timer);
-    chatBubble.timer = setTimeout(() => chatBubble.classList.remove("show"), 2400);
-  });
-});
 
 /* v2.5: the Yard shares the town's sky — the town save's clock and
    weather are read on every room switch, so rain, snow and night
@@ -681,8 +617,6 @@ let isoSparks = [], isoMotes = [];
 let isoFps = 0, isoRaf = 0, isoLastT = 0;
 const isoChars = {
   jake: { x: 5.5, y: 6, row: 2, col: 0, path: [], moving: false, name: "Jake" },
-  mia: { x: 2.5, y: 5.5, row: 2, col: 0, name: "Mia" },
-  leo: { x: 7.5, y: 5.5, row: 2, col: 0, name: "Leo" },
   ash: { x: 4.6, y: 6.3, row: 2, col: 0, name: "Ash" }
 };
 for (let mi = 0; mi < 10; mi++) isoMotes.push({ x: .4 + Math.random() * 3.4, y: .3 + Math.random() * 2.8, ph: Math.random() * 6.28, sp: .5 + Math.random() });
@@ -1201,9 +1135,6 @@ function isoDraw(t) {
   items.forEach((it) => {
     if (it.p) isoPaintPiece(ctx, it.p, t);
     else if (it.c === isoChars.jake) isoDrawChar(ctx, it.c, typeof jakeSprite !== "undefined" ? jakeSprite.sheet : null, t, false);
-    else if (it.c === isoChars.mia) isoDrawChar(ctx, it.c, roomNpcSheets.mia, t, false);
-    else if (it.c === isoChars.leo) isoDrawChar(ctx, it.c, roomNpcSheets.leo, t, false);
-    else if (it.c.sheet) isoDrawChar(ctx, it.c, it.c.sheet, t, false); /* party guests carry their own sheet (v2.7) */
     else isoDrawChar(ctx, it.c, null, t, true);
   });
   /* dust motes in the window light */
@@ -1281,49 +1212,6 @@ function isoUpdate(dt, t) {
     a.x += adx / ad * Math.min(step, ad); a.y += ady / ad * Math.min(step, ad);
     isoFace(a, adx, ady, true); a.moving = true; a.col = Math.floor(t * 8) % 3;
   } else a.col = 0;
-  /* party guests (v2.7): wander, compliment the decor, leave on time */
-  if (roomsParty) {
-    if (Date.now() >= roomsParty.endsAt) {
-      roomsParty.guests.forEach((k) => { delete isoChars[k]; });
-      roomsParty = null;
-      chatBubble.textContent = "🎉 The party winds down — thanks for coming!";
-      chatBubble.classList.add("show");
-      showToast("Party over — thanks for coming! 🎉");
-    } else {
-      roomsParty.guests.forEach((k) => {
-        const g = isoChars[k];
-        if (!g) return;
-        g.moving = false;
-        if (g.path.length) {
-          const tgt = g.path[0], cx = tgt.x + .5, cy = tgt.y + .5;
-          const dx = cx - g.x, dy = cy - g.y, dist = Math.hypot(dx, dy);
-          const step = 3.2 * dt;
-          if (dist < step) { g.x = cx; g.y = cy; g.path.shift(); }
-          else { g.x += dx / dist * step; g.y += dy / dist * step; }
-          if (dist > .01) { isoFace(g, dx, dy, false); g.moving = true; g.col = 1 + Math.floor(t * 9) % 8; }
-        }
-        if (!g.moving) {
-          g.col = 0;
-          g.waitT -= dt * 1000;
-          if (g.waitT <= 0) {
-            g.waitT = 2600 + Math.random() * 3200;
-            for (let tries = 0; tries < 8; tries++) {
-              const tx2 = Math.floor(Math.random() * GRID_W), ty2 = Math.floor(Math.random() * GRID_H);
-              if (!isoBlocked(tx2, ty2)) { const pth = isoPath(Math.floor(g.x), Math.floor(g.y), tx2, ty2); if (pth.length) { g.path = pth; break; } }
-            }
-          }
-        }
-        g.chatT -= dt * 1000;
-        if (g.chatT <= 0) {
-          g.chatT = 9000 + Math.random() * 9000;
-          const n = (isoSave[currentRoomName] || []).length;
-          const line = n >= 5 ? "This place is AMAZING 🤩" : n >= 2 ? "Love the decorating in here!" : "Cozy in here! 🏠";
-          chatBubble.textContent = g.name + ": " + line;
-          chatBubble.classList.add("show");
-        }
-      });
-    }
-  }
 }
 function isoLoop(ts) {
   if (!room.classList.contains("iso-on")) { isoRaf = 0; return; }
@@ -1343,7 +1231,7 @@ function isoResize() {
 function isoEnter() {
   isoResize();
   isoRebuild();
-  ["jake", "mia", "leo", "ash"].forEach((k) => {
+  ["jake", "ash"].forEach((k) => {
     const c = isoChars[k];
     if (isoBlocked(Math.floor(c.x), Math.floor(c.y))) { c.x = 5.5; c.y = 6; c.path = []; }
   });
@@ -1446,8 +1334,6 @@ if (isoCv) {
     if (hit && ISO_KINDS[hit.k].act === "stove") { stoveCook(); return; }
     const clickS = { x: e.offsetX, y: e.offsetY };
     const near = (c) => { const s = isoToScreen(c.x, c.y); return Math.hypot(s.x - clickS.x, s.y - 10 - clickS.y) < 34; }; /* tight radius: a tile is only ~77px wide, so 48px clicks kept landing on neighbours */
-    if (near(isoChars.mia)) { $("#npc").click(); return; }
-    if (near(isoChars.leo)) { $("#npcLeo").click(); return; }
     if (near(isoChars.ash)) { $("#pet").click(); return; }
     if (tx >= 0 && ty >= 0 && tx < GRID_W && ty < GRID_H) isoSetJakeTarget(tx, ty);
   });
@@ -1592,18 +1478,13 @@ function jakeWalkTo(targetX) {
   }, 650);
 }
 
-/* Mia + Leo: their exact town resident looks. Ash: the town dog sheet,
-   right-facing standing frame (rooms Ash is a side profile).
-   v2.4: the loaded sheets are also stashed for the iso canvas. */
-const roomNpcSheets = { mia: null, leo: null };
+/* Ash: the town dog sheet, right-facing standing frame
+   (rooms Ash is a side profile). v2.14: Mia and Leo moved out of
+   My Rooms too — no AI people anywhere in the game now. */
 let roomAshImg = null;
 function initRoomSprites() {
   applyJakeOutfit();
   JAKE_GARMENT.forEach((_, i) => jakeSheetFor(i)); /* preload wardrobe */
-  lpcLoadSheet(lpcLayerNames("f", 0, 1, "long", "torso_tshirt_f_c0", "legs_pants_f_p0"))
-    .then((sheet) => { roomNpcSheets.mia = sheet; lpcMount($("#npc"), $("#spriteMia"), sheet, 2); });
-  lpcLoadSheet(lpcLayerNames("m", 2, 0, "plain", "torso_tshirt_m_c2", "legs_pants_m_p0"))
-    .then((sheet) => { roomNpcSheets.leo = sheet; lpcMount($("#npcLeo"), $("#spriteLeo"), sheet, 2); });
   const ashImg = new Image();
   roomAshImg = ashImg;
   ashImg.onload = () => {
@@ -1627,51 +1508,11 @@ function initRoomSprites() {
   ashImg.onerror = () => {}; /* CSS Ash stays */
   ashImg.src = "assets/lpc/ash.png";
 }
-/* ---------- house parties + photo capture (v2.7) ----------
-   Party: friends at 30+ hearts in the town save visit the iso rooms
-   as LPC sprites, wander, and compliment the decor in the chat
-   bubble. Photo: the iso canvas rasterises to a framed PNG; the
-   Yard is a DOM scene, so since v2.11.1 main captures the room's
-   rect of the real window (bz:captureRect) and the PNG goes
-   through the same frame + download finisher. */
-let roomsParty = null;
-const ROOM_GUESTS = {
-  Nora:  { g: "f", skinI: 3, hairI: 0, hs: "plain",    torso: "torso_tshirt_f_c3" },
-  Pip:   { g: "f", skinI: 4, hairI: 1, hs: "ponytail", torso: "torso_tshirt_f_c1" },
-  Junie: { g: "f", skinI: 5, hairI: 5, hs: "long",     torso: "torso_tshirt_f_c6" },
-  Marco: { g: "m", skinI: 6, hairI: 6, hs: "plain",    torso: "torso_tshirt_m_c7" },
-  Tess:  { g: "f", skinI: 0, hairI: 7, hs: "bun",      torso: "torso_tshirt_f_c5" },
-  Asher: { g: "m", skinI: 1, hairI: 3, hs: "plain",    torso: "torso_tshirt_m_c4" },
-  Otis:  { g: "m", skinI: 0, hairI: 1, hs: "plain",    torso: "torso_tshirt_m_c0" },
-  Wren:  { g: "f", skinI: 2, hairI: 0, hs: "long",     torso: "torso_tshirt_f_c2" },
-  Dax:   { g: "m", skinI: 1, hairI: 3, hs: "mohawk",   torso: "torso_tshirt_m_c4" },
-  Lola:  { g: "f", skinI: 3, hairI: 0, hs: "bun",      torso: "torso_tshirt_f_c3" }
-};
-function townFriends() {
-  try {
-    const t = JSON.parse(localStorage.getItem("yoville-save-v1") || "null");
-    return (t && t.friends) || {};
-  } catch { return {}; }
-}
-async function startRoomsParty() {
-  if (roomsParty) { showToast("The party's already going! 🎉"); return; }
-  if (!isoHandlesRoom()) { showToast("Head into the Living Room, Bedroom or Kitchen to host 🎉"); return; }
-  const fr = townFriends();
-  const names = Object.keys(ROOM_GUESTS).filter((nm) => (fr[nm] || 0) >= 30).slice(0, 2);
-  if (!names.length) { showToast("No close friends yet — reach 30❤️ with someone in Town first"); return; }
-  roomsParty = { endsAt: Date.now() + 180000, guests: [] };
-  for (const nm of names) {
-    const d = ROOM_GUESTS[nm];
-    const sheet = await lpcLoadSheet(lpcLayerNames(d.g, d.skinI, d.hairI, d.hs, d.torso, "legs_pants_" + d.g + "_p0"));
-    const key = "guest" + nm;
-    isoChars[key] = { x: 4.5 + roomsParty.guests.length * 1.2, y: 7.3, row: 2, col: 0, path: [], moving: false, name: nm, sheet, guest: true, waitT: 1200 + roomsParty.guests.length * 700, chatT: 3500 + roomsParty.guests.length * 2000 };
-    roomsParty.guests.push(key);
-  }
-  chatBubble.textContent = "🎉 " + names.join(" & ") + " came over for a party!";
-  chatBubble.classList.add("show");
-  showToast("Party started! 🎉 " + names.join(", ") + " came over");
-}
-$("#partyButton").addEventListener("click", startRoomsParty);
+/* ---------- photo capture (v2.7, parties retired v2.14) ----------
+   Photo: the iso canvas rasterises to a framed PNG; the Yard is a
+   DOM scene, so since v2.11.1 main captures the room's rect of the
+   real window (bz:captureRect) and the PNG goes through the same
+   frame + download finisher. */
 function roomsSavePNG(out) {
   const octx = out.getContext("2d");
   const u = out.width / 900, bw = Math.max(10, Math.round(14 * u));

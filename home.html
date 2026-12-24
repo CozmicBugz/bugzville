@@ -48,9 +48,6 @@
             <button class="nav-item" data-panel="shop" type="button">
               <span class="nav-icon shop-icon"></span><span>Shop</span><b class="notice">3</b>
             </button>
-            <button class="nav-item" data-panel="friends" type="button">
-              <span class="nav-icon people-icon"></span><span>Friends</span>
-            </button>
             <button class="nav-item" data-panel="wardrobe" type="button">
               <span class="nav-icon shirt-icon"></span><span>Wardrobe</span>
             </button>
@@ -81,7 +78,6 @@
                 <svg viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3v12H4V7Zm8 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" /></svg>
               </button>
               <button type="button" class="theme-btn" id="photoSaveButton" hidden>📸 Save photo</button>
-              <button type="button" class="theme-btn" id="partyButton">🎉 Party</button>
               <a class="theme-btn" href="index.html" style="text-decoration:none">🌆 Town</a>
             </div>
             <div class="theme-bar" role="group" aria-label="Room themes">
@@ -216,25 +212,6 @@
                 <div class="pet-head"><div class="pet-ear"></div><div class="pet-eye"></div><div class="pet-nose"></div></div>
                 <span class="pet-tag">Ash</span>
               </div>
-              <button class="npc leo" id="npcLeo" type="button" aria-label="Talk to Leo">
-                <div class="npc-shadow"></div>
-                <canvas class="lpc-sprite" id="spriteLeo" width="64" height="64" aria-hidden="true"></canvas>
-                <div class="npc-body">
-                  <div class="npc-head"><div class="npc-hair leo-hair"></div><div class="npc-eye left"></div><div class="npc-eye right"></div><div class="npc-smile"></div></div>
-                  <div class="npc-dress leo-shirt"></div><div class="npc-arm left"></div><div class="npc-arm right"></div>
-                </div>
-                <span>Leo</span>
-              </button>
-              <button class="npc" id="npc" type="button" aria-label="Talk to Mia">
-                <div class="npc-shadow"></div>
-                <canvas class="lpc-sprite" id="spriteMia" width="64" height="64" aria-hidden="true"></canvas>
-                <div class="npc-body">
-                  <div class="npc-head"><div class="npc-hair"></div><div class="npc-eye left"></div><div class="npc-eye right"></div><div class="npc-smile"></div></div>
-                  <div class="npc-dress"></div><div class="npc-arm left"></div><div class="npc-arm right"></div>
-                </div>
-                <span>Mia</span>
-              </button>
-            </div>
             <canvas id="isoCanvas" aria-hidden="true"></canvas>
           </div>
 
@@ -256,17 +233,13 @@
           </div>
           <div class="chat-feed" id="chatFeed">
             <div class="chat-message">
-              <div class="chat-avatar mia">M</div>
-              <div><strong>Mia</strong><p>Love this room! 💛</p></div>
-            </div>
-            <div class="chat-message">
-              <div class="chat-avatar leo">L</div>
-              <div><strong>Leo</strong><p>Come visit my place!</p></div>
+              <div class="chat-avatar" style="background:#8a5cff">B</div>
+              <div><strong>BugzVille</strong><p>The town is quiet for now — real neighbours arrive when the town server opens. 🏠</p></div>
             </div>
           </div>
           <div class="activity-feed" id="activityFeed" hidden>
-            <div class="activity-item"><span>🎉</span><p><strong>Mia</strong> reached level 8</p></div>
-            <div class="activity-item"><span>🏠</span><p><strong>Leo</strong> added a new sofa</p></div>
+            <div class="activity-item"><span>🐾</span><p><strong>Ash</strong> found a stick in the yard</p></div>
+            <div class="activity-item"><span>🏠</span><p><strong>You</strong> came home</p></div>
           </div>
           <form class="chat-box" id="chatForm">
             <input id="chatInput" type="text" placeholder="Say something..." maxlength="80" autocomplete="off" />
@@ -320,19 +293,7 @@
         </div>
       </section>
 
-      <section class="shop-drawer" id="friendsDrawer" aria-label="Friends" aria-hidden="true">
-        <div class="drawer-header">
-          <div><span class="eyebrow">Online now</span><h2>Friends</h2></div>
-          <button type="button" id="closeFriends" aria-label="Close friends">×</button>
-        </div>
-        <div class="friend-list">
-          <button class="friend-row" type="button" data-friend="Mia"><span class="chat-avatar mia">M</span><span><strong>Mia</strong><small>Love this room! 💛</small></span><b>Say hi</b></button>
-          <button class="friend-row" type="button" data-friend="Leo"><span class="chat-avatar leo">L</span><span><strong>Leo</strong><small>Come visit my place!</small></span><b>Say hi</b></button>
-          <button class="friend-row" type="button" data-friend="Ash"><span class="chat-avatar" style="background:#3a3230">A</span><span><strong>Ash</strong><small>Guarding the rug 🐾</small></span><b>Pet</b></button>
-        </div>
-      </section>
-
-      <div class="backdrop" id="backdrop"></div>
+      <div class="backdrop" id="backdrop"></div>      <div class="backdrop" id="backdrop"></div>
     </div>
     <script src="script.js"></script>
   </body>
