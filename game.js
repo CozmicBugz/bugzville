@@ -1524,7 +1524,7 @@ window.__bzWorld = {
 };
 
 /* test probe (v2.16): read-only actor positions for automated checks */
-window.__bzPos = function () { return { x: player.x, y: player.y, ax: ash.x, ay: ash.y, place: S.place }; };
+window.__bzPos = function () { return { x: player.x, y: player.y, ax: ash.x, ay: ash.y, place: S.place, act: player.action, splashes: splashCount }; };
 
 /* ---------------- LPC pixel sprites (v1.9) ----------------
    People (and Ash) are now drawn from Liberated Pixel Cup sprite
@@ -2222,6 +2222,7 @@ function setActorTarget(a, x, y) {
   }
 }
 function setPlayerTarget(x, y) {
+  pendingSplash = null; pendingKnock = null;
   setActorTarget(player, x, y);
   if (!isIso()) player.ty = clamp(y, PLACES[S.place].kind === "indoor" ? .45 : .44, .95);
   player.action = null; player.actionT = 0;
@@ -2346,6 +2347,84 @@ function buildClick(p) {
       updateHud(); save(); sfx("click");
     }
   }
+}
+
+/* ---------------- SCENERY ACTIONS (v2.18) ----------------
+   Fixed scenery you can use: park benches to sit on, signs to read,
+   doors to knock on, and water to splash in. Walk-to actions use a
+   pending slot that fires when the player arrives. */
+var pendingSplash = null, pendingKnock = null, splashCount = 0;
+var SCENERY = [
+  { place: "park", x: .30, y: .72, kind: "bench", name: "Park Bench" },
+  { place: "park", x: .80, y: .32, kind: "bench", name: "Park Bench" },
+  { place: "park", x: .135, y: .86, kind: "sign", name: "Park Sign", text: "🌳 BugzVille Park — keep to the paths, and the pond is for splashing, not swimming." },
+  { place: "beach", x: .88, y: .80, kind: "sign", name: "Beach Sign", text: "🏖️ The Beach — no lifeguard on duty. Splash responsibly." },
+  { place: "neighborhood", x: .245, y: .335, kind: "sign", name: "Wooden Sign", text: "🪧 A blank sign. It says nothing, proudly." }
+];
+function sceneryAt(p) {
+  var best = null, bd = .06;
+  for (var i = 0; i < SCENERY.length; i++) {
+    var sc = SCENERY[i]; if (sc.place !== S.place) continue;
+    var d = Math.hypot(sc.x - p.x, sc.y - p.y);
+    if (d < bd) { bd = d; best = sc; }
+  }
+  return best;
+}
+function waterAt(p) {
+  if (S.place === "park") {
+    var dx = (p.x - .68) / .20, dy = (p.y - .55) / .20;
+    if (dx * dx + dy * dy < 1) return "pond";
+  }
+  if (S.place === "beach" && p.y < .30) return "sea";
+  return null;
+}
+function sitScenery(sc) {
+  setPlayerTarget(sc.x, sc.y + .055);
+  player.action = "sit"; player.actionT = 0;
+  say(S.player.name, "Ahh, comfy. 🪑", player.x, player.y - .12);
+  sfx("pop");
+}
+function splashAt(kind, p) {
+  var ex, ey;
+  if (kind === "pond") {
+    var dx = player.x - .68, dy = player.y - .55, d = Math.hypot(dx, dy) || 1;
+    ex = .68 + dx / d * .215; ey = .55 + dy / d * .215;
+  } else { ex = clamp(player.x, .06, .94); ey = .335; }
+  setPlayerTarget(ex, ey);
+  pendingSplash = { x: ex, y: ey };
+  sfx("click");
+}
+function doSplash() {
+  pendingSplash = null;
+  splashCount++;
+  burst(player.x, player.y - .03, "#7fd4ff", 16);
+  burst(player.x, player.y - .03, "#ffffff", 8);
+  say(S.player.name, "💦 Splash!", player.x, player.y - .12);
+  sfx("pop");
+}
+function knockOn(h) {
+  var hp = HOUSE_ISO[h.place]; if (!hp) return;
+  setPlayerTarget(hp[0], hp[1] + .15);
+  pendingKnock = { name: h.name, place: h.place, x: hp[0], y: hp[1] };
+  sfx("click");
+}
+function doKnock() {
+  var k = pendingKnock; pendingKnock = null;
+  say(S.player.name, "Knock knock! 🚪", player.x, player.y - .12);
+  sfx("pop");
+  setTimeout(function () {
+    toast(k.place === "home" ? "🚪 You knocked on your own door. Nobody answers. Obviously." : "🚪 " + k.name + ": …silence. Nobody's home.");
+  }, 900);
+}
+function seedCafe() {
+  if (S.placed.cafe) return;
+  S.placed.cafe = [
+    { id: "table-round", x: .32, y: .64, s: 1, on: true },
+    { id: "chair-mint", x: .32, y: .76, s: 1, on: true },
+    { id: "table-round", x: .68, y: .64, s: 1, on: true },
+    { id: "chair-mint", x: .68, y: .76, s: 1, on: true },
+    { id: "plant", x: .14, y: .58, s: 1, on: true }
+  ];
 }
 
 /* Bank counter (v1.8): collect the daily allowance in person */
@@ -2498,6 +2577,37 @@ function drawIsoSign(u, v, text) {
     ctx.fillText(text, p.x, p.y - 44);
   }
 }
+function drawIsoBench(u, v) {
+  isoBox(u, v, .115, .05, H * .030, "#8a5a34", "#a5713f", "#96683c");
+  isoBox(u, v - .038, .115, .018, H * .078, "#8a5a34", "#a5713f", "#96683c");
+}
+function flowerScatter(seedBase, n, area, avoid) {
+  var cols = ["#ff8ad8", "#ffd35c", "#ffffff", "#ff6b6b", "#c99aff"];
+  for (var fi = 0; fi < n; fi++) {
+    var fx = area[0] + ((fi * 137 + seedBase * 61) % 89) / 89 * (area[2] - area[0]);
+    var fy = area[1] + ((fi * 89 + seedBase * 37) % 83) / 83 * (area[3] - area[1]);
+    if (avoid && avoid(fx, fy)) continue;
+    var fp = isoToScreen(fx, fy);
+    ctx.fillStyle = cols[(fi + seedBase) % cols.length];
+    ctx.fillRect(fp.x - 1.6, fp.y - 1.6, 3.2, 3.2);
+    ctx.fillStyle = "rgba(46,110,64,.8)";
+    ctx.fillRect(fp.x - .8, fp.y + 1.2, 1.6, 2.6);
+  }
+}
+function tuftScatter(seedBase, n, area, avoid) {
+  ctx.strokeStyle = "rgba(38,92,52,.75)"; ctx.lineWidth = 1.6;
+  for (var ti = 0; ti < n; ti++) {
+    var tx3 = area[0] + ((ti * 149 + seedBase * 43) % 91) / 91 * (area[2] - area[0]);
+    var ty3 = area[1] + ((ti * 97 + seedBase * 29) % 79) / 79 * (area[3] - area[1]);
+    if (avoid && avoid(tx3, ty3)) continue;
+    var tp = isoToScreen(tx3, ty3);
+    ctx.beginPath();
+    ctx.moveTo(tp.x - 3, tp.y); ctx.lineTo(tp.x - 1.5, tp.y - 5);
+    ctx.moveTo(tp.x, tp.y); ctx.lineTo(tp.x + .5, tp.y - 6);
+    ctx.moveTo(tp.x + 3, tp.y); ctx.lineTo(tp.x + 2.5, tp.y - 4.5);
+    ctx.stroke();
+  }
+}
 function drawIsoTownStatic(theme, t) {
   drawSky(theme);
   var dkNow = darkFactor();
@@ -2556,6 +2666,8 @@ function drawIsoTownStatic(theme, t) {
     drawIsoLamp(.30, .78, dkNow); drawIsoLamp(.70, .78, dkNow);
     /* v2.16: My Home's fenced front yard — picket fence + gate gap on
        the path, built from the same fence asset players can buy */
+    flowerScatter(11, 12, [.05, .35, .95, .75], function (x, y) { return y > .78; });
+    tuftScatter(5, 12, [.05, .35, .95, .75], function (x, y) { return y > .78; });
     drawIsoFence(.035, .30, .098, .30); drawIsoFence(.142, .30, .215, .30);
     drawIsoFence(.035, .30, .035, .175); drawIsoFence(.215, .30, .215, .175);
     drawIsoSign(.245, .335, "");
@@ -2572,9 +2684,34 @@ function drawIsoTownStatic(theme, t) {
        path to the pond, and a wooden park sign by the entrance */
     [[.545, .50], [.585, .515], [.625, .53]].forEach(function (pt) { isoDiamond(pt[0] - .026, pt[1] - .026, pt[0] + .026, pt[1] + .026, "#9aa3ad"); });
     drawIsoSign(.135, .86, "Park");
+    /* v2.18 detail: benches, flower beds and grass tufts */
+    drawIsoBench(.30, .72); drawIsoBench(.80, .32);
+    var parkAvoid = function (x, y) {
+      if (x > .44 && x < .56) return true;
+      if (y > .44 && y < .56) return true;
+      var pdx = (x - .68) / .22, pdy = (y - .55) / .22;
+      return pdx * pdx + pdy * pdy < 1;
+    };
+    flowerScatter(3, 30, [.06, .08, .94, .92], parkAvoid);
+    tuftScatter(7, 22, [.06, .08, .94, .92], parkAvoid);
   }
   if (theme === "beach") {
     drawIsoTree(.90, .52, 1.1); drawIsoTree(.08, .58, 1);
+    /* v2.18 detail: an umbrella, a towel and scattered shells */
+    var umb = isoToScreen(.30, .55);
+    ctx.strokeStyle = "#8a5a34"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(umb.x, umb.y); ctx.lineTo(umb.x + 6, umb.y - 44); ctx.stroke();
+    ctx.fillStyle = "#ff5c8a";
+    ctx.beginPath(); ctx.moveTo(umb.x - 30, umb.y - 38); ctx.lineTo(umb.x + 42, umb.y - 38); ctx.lineTo(umb.x + 6, umb.y - 58); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.5)";
+    ctx.beginPath(); ctx.moveTo(umb.x - 6, umb.y - 38); ctx.lineTo(umb.x + 18, umb.y - 38); ctx.lineTo(umb.x + 6, umb.y - 58); ctx.closePath(); ctx.fill();
+    isoDiamond(.335, .545, .395, .60, "#6fb8ff");
+    isoDiamond(.345, .555, .385, .59, "#ffd6e6");
+    ctx.fillStyle = "rgba(255,252,245,.9)";
+    [[.52, .66], [.60, .78], [.44, .84], [.72, .62], [.20, .74]].forEach(function (sh) {
+      var shp = isoToScreen(sh[0], sh[1]);
+      ctx.beginPath(); ctx.arc(shp.x, shp.y, 3, Math.PI, 0); ctx.fill();
+    });
     drawIsoSign(.88, .80, "Beach");
     drawIsoFence(.055, .72, .055, .86); drawIsoFence(.055, .86, .17, .86);
   }
@@ -3243,6 +3380,8 @@ function updateActors(dt) {
   if (clockUiT > 900) { clockUiT = 0; updateClockChip(); }
   if (clockSaveT > 20000) { clockSaveT = 0; save(); }
   if (fishing && now() >= fishing.biteAt) doCatch();
+  if (pendingSplash && !player.moving && Math.hypot(player.x - pendingSplash.x, player.y - pendingSplash.y) < .06) doSplash();
+  if (pendingKnock && !player.moving && Math.hypot(player.x - pendingKnock.x, player.y - (pendingKnock.y + .15)) < .06) doKnock();
   if (shift) {
     if (now() >= shift.endsAt) {
       endShift();
@@ -3550,10 +3689,33 @@ stage.addEventListener("contextmenu", function (e) {
   var p = stagePos(e);
   var px = stagePixel(e);
   var k = W / 900;
-  var b = buildingAt(p) || houseAt(p);
+  var bH = houseAt(p);
+  var b = buildingAt(p) || bH;
   if (b) {
-    openCtx(e.clientX, e.clientY, b.icon + " " + b.name, [
+    var bItems = [
       { label: "🚪 Go inside", fn: function () { goTo(b.place); toast("Welcome to " + b.name + "! " + b.icon); } }
+    ];
+    if (bH) bItems.push({ label: "🚪 Knock on the door", fn: (function (h) { return function () { knockOn(h); }; })(bH) });
+    openCtx(e.clientX, e.clientY, b.icon + " " + b.name, bItems);
+    return;
+  }
+  var scHit = sceneryAt(p);
+  if (scHit) {
+    if (scHit.kind === "bench") {
+      openCtx(e.clientX, e.clientY, "🪑 " + scHit.name, [
+        { label: "🪑 Sit on the bench", fn: (function (sc) { return function () { sitScenery(sc); }; })(scHit) }
+      ]);
+    } else {
+      openCtx(e.clientX, e.clientY, "🪧 " + scHit.name, [
+        { label: "🪧 Read the sign", fn: (function (sc) { return function () { setPlayerTarget(sc.x, sc.y + .05); toast(sc.text); sfx("click"); }; })(scHit) }
+      ]);
+    }
+    return;
+  }
+  var wHit = waterAt(p);
+  if (wHit) {
+    openCtx(e.clientX, e.clientY, "💦 Water", [
+      { label: "💦 Splash", fn: (function (k2, pp) { return function () { splashAt(k2, pp); }; })(wHit, p) }
     ]);
     return;
   }
@@ -3719,6 +3881,9 @@ function interactWith(it) {
     case "pool": addXP(6); say(S.player.name, "Nice shot! 🎱 +6 XP", player.x, player.y - .12); sfx("pop"); break;
     case "desk": work(); break;
     case "fire": say(S.player.name, "Warm 🔥", player.x, player.y - .12); burst(it.x, it.y - .06, "#ffb347", 8); sfx("pop"); break;
+    case "sign":
+      toast("🪧 A blank sign. It says nothing, proudly."); sfx("click");
+      break;
     case "lamp":
       it.on = (it.on === false) ? true : false;
       save(); sfx("click"); toast(it.on === false ? "Lamp off" : "Lamp on");
@@ -3824,10 +3989,10 @@ function goTo(place) {
   player.path = null;
   player.action = null; player.actionT = 0;
   ash.x = player.x - .05; ash.y = .83; ash.moving = false;
-  seedHouse(place);
+  seedHouse(place); if (place === "cafe") seedCafe();
   makeNPCs(place);
   $("#locName").textContent = p.name;
-  var bb = $("#btnBuild"); if (bb) bb.hidden = place !== "neighborhood";
+  var bb = $("#btnBuild"); if (bb) bb.style.display = place === "neighborhood" ? "" : "none";
   $$("[data-go]").forEach(function (b) { b.classList.toggle("active", b.dataset.go === place); });
   var car = null;
   for (var i = 0; i < S.cars.length; i++) if (S.cars[i].id === S.activeCar) car = S.cars[i];
@@ -4594,6 +4759,7 @@ $("#startBtn").onclick = function () {
    CREDITS_MD is CREDITS.md embedded verbatim so the LPC sprite
    attributions are readable without leaving the game. */
 var VERSIONS = [
+  { v: "2.18.0", t: "Detail & Actions", n: "The town gets its finishing touches: flower beds and grass tufts in the Park and the Neighborhood, benches by the Park paths, and a beach umbrella, towel and shells on the sand. And there is more to DO: right-click a park bench (or a café chair) to sit down properly, read the Park and Beach signs, knock on the Neighborhood doors and see who answers (nobody — the town is yours now), and splash in the Park pond or at the edge of the sea. The Café has tables and chairs now, too." },
   { v: "2.17.0", t: "Grid Building", n: "Your home lot in the Neighborhood is now a building plot. Hit Build and the lot lights up as an isometric grid: pick a piece — walls, doors, fences, gates, paths, lamps, signs and furniture too — and click a cell to build it for coins. Click a placed piece to remove it for a full refund. Pieces are solid, so you and Ash path around your walls and fences, and the whole layout saves with your town. The Build button lives in the Neighborhood, next to Decorate." },
   { v: "2.16.0", t: "Building Assets & Furniture", n: "A new Building tab in the Shop stocks real building pieces: wooden, brick and white wall segments, a door, a window wall, a roof piece, picket fence, a garden gate, stone path tiles, a lamp post and a wooden sign — all drawn as game assets in the same style as the furniture. The kitchen counter, bathtub, toilet and dresser join the furniture shelf too. And the pieces are out in the world, not just in the shop: My Home has a picket-fenced front yard with a gate on the path, stone tiles lead to the Park pond, wooden signs mark the Park and the Beach, and a fenced corner appeared at the Beach." },
   { v: "2.15.0", t: "The Whole Town, Isometric", n: "Every last corner of BugzVille now renders in the same isometric projection: Downtown, the Neighborhood, the Park and the Beach are iso diamonds with the storefronts and houses standing as little 3D boxes along the back, trees and lamps planted on the grid, the Park pond and the Beach sea laid into the ground itself. The Bank and the Garage come along too — the Bank keeps its clickable allowance counter, the Garage gains a workbench and a stack of tyres, and your car now parks properly in the iso town. WASD and click-to-move travel in true screen directions outdoors (the v2.8.1 fix, now everywhere), A* pathfinding routes you around buildings, houses, the pond and the sea, and fishing, driving, weather, day/night and photo mode all work on the new ground." },
