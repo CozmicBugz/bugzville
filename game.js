@@ -651,13 +651,22 @@ var HOUSES = [
   { place: "mia",  x: .5, icon: "💛", name: "Mia's House" },
   { place: "leo",  x: .9, icon: "🎮", name: "Leo's House" }
 ];
+var BUILDING_ISO = { cafe: [.07, .09], market: [.235, .09], petshop: [.40, .09], arcade: [.565, .09], bank: [.73, .09], club: [.895, .09] };
+var HOUSE_ISO = { home: [.12, .10], mia: [.50, .08], leo: [.88, .10] };
+
+function buildingAt(p) {
+  if (S.place !== "downtown") return null;
+  for (var i = 0; i < BUILDINGS.length; i++) {
+    var bp = BUILDING_ISO[BUILDINGS[i].place];
+    if (bp && Math.abs(p.x - bp[0]) < .085 && p.y > .0 && p.y < .25) return BUILDINGS[i];
+  }
+  return null;
+}
 function houseAt(p) {
   if (S.place !== "neighborhood") return null;
-  var hz = H * .42 + 20;
-  var top = (hz - 100) / H, bot = (hz + 14) / H;
-  if (p.y < top || p.y > bot) return null;
   for (var i = 0; i < HOUSES.length; i++) {
-    if (Math.abs(p.x - HOUSES[i].x) < .08) return HOUSES[i];
+    var hp = HOUSE_ISO[HOUSES[i].place];
+    if (hp && Math.abs(p.x - hp[0]) < .085 && p.y > .0 && p.y < .27) return HOUSES[i];
   }
   return null;
 }
@@ -679,43 +688,6 @@ function seedHouse(place) {
     ];
   }
 }
-
-function buildingAt(p) {
-  if (S.place !== "downtown") return null;
-  var hz = H * .42 + 20;
-  var top = (hz - 128) / H, bot = (hz + 10) / H;
-  if (p.y < top || p.y > bot) return null;
-  for (var i = 0; i < BUILDINGS.length; i++) {
-    if (Math.abs(p.x - BUILDINGS[i].x) < .085) return BUILDINGS[i];
-  }
-  return null;
-}
-function drawBuildings(hz) {
-  if (S.place !== "downtown") return;
-  BUILDINGS.forEach(function (b) {
-    var cx = b.x * W, bw = 104, bh = 118, top = hz - bh + 8;
-    ctx.fillStyle = "rgba(0,0,0,.20)";
-    ctx.beginPath(); ctx.ellipse(cx, hz + 8, bw * .58, 7, 0, 0, 6.29); ctx.fill();
-    rr(cx - bw / 2, top, bw, bh, 8); ctx.fillStyle = "#2e3350"; ctx.fill();
-    rr(cx - bw / 2, top, bw, bh, 8); ctx.strokeStyle = "rgba(255,255,255,.14)"; ctx.lineWidth = 1.5; ctx.stroke();
-    rr(cx - bw / 2 - 4, top - 24, bw + 8, 26, 7); ctx.fillStyle = b.color; ctx.fill();
-    ctx.fillStyle = "#fff"; ctx.font = "800 13px Nunito, sans-serif"; ctx.textAlign = "center";
-    ctx.fillText(b.icon + " " + b.name, cx, top - 6);
-    if (b.place === "club" && darkFactor() > .3) { /* the Club sign glows after dark (v2.5) */
-      ctx.save();
-      ctx.shadowColor = "#c9a6ff"; ctx.shadowBlur = 16;
-      ctx.fillStyle = "#fff";
-      ctx.fillText(b.icon + " " + b.name, cx, top - 6);
-      ctx.restore();
-    }
-    ctx.fillStyle = "#ffd98a";
-    ctx.fillRect(cx - bw / 2 + 12, top + 14, 22, 20);
-    ctx.fillRect(cx + bw / 2 - 34, top + 14, 22, 20);
-    rr(cx - 13, hz - 38, 26, 46, 5); ctx.fillStyle = "#171a2e"; ctx.fill();
-    ctx.fillStyle = "#ffd166"; ctx.beginPath(); ctx.arc(cx + 7, hz - 15, 2.4, 0, 6.29); ctx.fill();
-  });
-}
-
 /* Right-click menus (v1.1): the world is the interface now */
 var ctxEl = null;
 function closeCtx() { if (ctxEl) { ctxEl.remove(); ctxEl = null; } }
@@ -818,10 +790,12 @@ function endShift() {
 
 function drawFishing(t) {
   if (!fishing) return;
-  var px = player.x * W, py = player.y * H;
-  var bx, by;
-  if (S.place === "beach") { bx = px + W * .05; by = H * .40 + Math.sin(t * .003) * 3; }
-  else { bx = W * .68; by = (H * .42 + 20 + 92) + Math.sin(t * .003) * 3; }
+  var ps = posOf(player);
+  var px = ps.x, py = ps.y;
+  var bp2 = S.place === "beach"
+    ? posOf({ x: player.x, y: Math.max(.06, player.y - .24) })
+    : posOf({ x: .68, y: .55 });
+  var bx = bp2.x, by = bp2.y + Math.sin(t * .003) * 3;
   ctx.strokeStyle = "#6b4a3a"; ctx.lineWidth = 3; ctx.lineCap = "round";
   ctx.beginPath(); ctx.moveTo(px + 10, py - 34); ctx.lineTo(px + 34, py - 58); ctx.stroke();
   ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = 1.2;
@@ -1817,43 +1791,17 @@ function drawStars(t) {
   }
   ctx.globalAlpha = 1;
 }
-function drawWindow(x, y, w, h, night) {
-  ctx.fillStyle = "#fff"; rr(x - 4, y - 4, w + 8, h + 8, 8); ctx.fill();
-  var g = ctx.createLinearGradient(x, y, x, y + h);
-  if (night) { g.addColorStop(0, "#121a35"); g.addColorStop(1, "#2a3a63"); }
-  else { g.addColorStop(0, "#8fd0ff"); g.addColorStop(1, "#d7f0ff"); }
-  ctx.fillStyle = g; rr(x, y, w, h, 5); ctx.fill();
-  ctx.strokeStyle = "#fff"; ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(x + w / 2, y); ctx.lineTo(x + w / 2, y + h);
-  ctx.moveTo(x, y + h / 2); ctx.lineTo(x + w, y + h / 2);
-  ctx.stroke();
-}
-function drawRoom(wall, floor) {
-  var horizon = H * .42;
-  ctx.fillStyle = wall; ctx.fillRect(0, 0, W, horizon);
-  var fg = ctx.createLinearGradient(0, horizon, 0, H);
-  fg.addColorStop(0, floor); fg.addColorStop(1, shade(floor, -.18));
-  ctx.fillStyle = fg; ctx.fillRect(0, horizon, W, H - horizon);
-  ctx.strokeStyle = "rgba(0,0,0,.07)"; ctx.lineWidth = 1;
-  for (var i = 1; i < 9; i++) {
-    var y = horizon + (H - horizon) * Math.pow(i / 9, 1.6);
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-  }
-  for (var j = -4; j <= 4; j++) {
-    ctx.beginPath();
-    ctx.moveTo(W / 2 + j * W * .09, horizon);
-    ctx.lineTo(W / 2 + j * W * .30, H);
-    ctx.stroke();
-  }
-  ctx.fillStyle = shade(wall, -.12); ctx.fillRect(0, horizon - 14, W, 8);
-}
 /* --- Isometric interiors (v1.5): homes, Café, Market, Club ---
    Room coords (u,v in 0..1) project onto a diamond floor with two
    back walls. Everything in an iso place is positioned via posOf(). */
-var ISO_PLACES = { home: 1, mia: 1, leo: 1, cafe: 1, market: 1, club: 1, arcade: 1, petshop: 1 };
+var ISO_PLACES = { home: 1, mia: 1, leo: 1, cafe: 1, market: 1, club: 1, arcade: 1, petshop: 1, bank: 1, garage: 1, downtown: 1, neighborhood: 1, park: 1, beach: 1 }; /* v2.15: EVERYTHING is iso */
 function isIso(place) { return !!ISO_PLACES[place || S.place]; }
 function isoGeom() {
+  var pl = PLACES[S.place];
+  if (pl && pl.kind === "outdoor") {
+    var hw2 = Math.min(W * .47, H * .74);
+    return { cx: W / 2, ty: H * .25, hw: hw2, hh: hw2 * .5, wh: H * .30 };
+  }
   var hw = Math.min(W * .42, H * .60);
   return { cx: W / 2, ty: H * .36, hw: hw, hh: hw * .5, wh: H * .30 };
 }
@@ -2010,6 +1958,47 @@ function drawIsoRoom(t) {
   }
   ctx.strokeStyle = shade(wall, -.28); ctx.lineWidth = 4;
   ctx.beginPath(); ctx.moveTo(topL.x, topL.y); ctx.lineTo(topC.x, topC.y); ctx.lineTo(topR.x, topR.y); ctx.stroke();
+  if (theme === "bank") {
+    /* the Bank's counter in iso (v2.15): front-centre, click it for
+       the daily allowance — same deal as the flat counter was */
+    var bp3 = isoToScreen(.5, .78);
+    var sc3 = W / 900, cw3 = 250 * sc3, ch3 = 52 * sc3;
+    ctx.fillStyle = "rgba(0,0,0,.25)";
+    ctx.beginPath(); ctx.ellipse(bp3.x, bp3.y + 4, cw3 * .55, 9, 0, 0, 6.29); ctx.fill();
+    ctx.fillStyle = "#7a5c3e"; rr(bp3.x - cw3 / 2, bp3.y - ch3, cw3, ch3, 8); ctx.fill();
+    ctx.fillStyle = "#ffd166"; rr(bp3.x - cw3 / 2, bp3.y - ch3, cw3, 10 * sc3, 8); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.font = "900 " + Math.round(12 * sc3) + "px Nunito, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("BANK OF BUGZVILLE", bp3.x, bp3.y - ch3 + 30 * sc3);
+    rollDay();
+    if (!S.daily.bonus) {
+      var bob3 = Math.sin(t * .004) * 4;
+      ctx.font = Math.round(24 * sc3) + "px serif";
+      ctx.fillText("💰", bp3.x, bp3.y - ch3 - 24 + bob3);
+      ctx.fillStyle = "#7a4a00"; ctx.font = "900 " + Math.round(12.5 * sc3) + "px Nunito, sans-serif";
+      ctx.fillText("Daily allowance — click the counter!", bp3.x, bp3.y - ch3 - 36 + bob3);
+    } else {
+      ctx.fillStyle = "rgba(27,20,48,.65)"; ctx.font = "900 " + Math.round(12.5 * sc3) + "px Nunito, sans-serif";
+      ctx.fillText("🏦 Allowance paid today ✓", bp3.x, bp3.y - ch3 - 10);
+    }
+  }
+  if (theme === "garage") {
+    /* workbench + a stack of tyres (v2.15) */
+    var gp1 = isoToScreen(.22, .26), sc4 = W / 900;
+    ctx.fillStyle = "rgba(0,0,0,.25)";
+    ctx.beginPath(); ctx.ellipse(gp1.x, gp1.y + 4, 52 * sc4, 8, 0, 0, 6.29); ctx.fill();
+    ctx.fillStyle = "#5d6b82"; rr(gp1.x - 55 * sc4, gp1.y - 40 * sc4, 110 * sc4, 40 * sc4, 6); ctx.fill();
+    ctx.fillStyle = "#39445c"; rr(gp1.x - 55 * sc4, gp1.y - 40 * sc4, 110 * sc4, 10 * sc4, 6); ctx.fill();
+    ctx.font = Math.round(15 * sc4) + "px serif"; ctx.textAlign = "center";
+    ctx.fillText("🔧", gp1.x - 30 * sc4, gp1.y - 44 * sc4);
+    ctx.fillText("🛠️", gp1.x + 28 * sc4, gp1.y - 44 * sc4);
+    var gp2 = isoToScreen(.80, .32);
+    for (var ti2 = 0; ti2 < 3; ti2++) {
+      ctx.fillStyle = ti2 % 2 ? "#23232a" : "#2e2e36";
+      ctx.beginPath(); ctx.ellipse(gp2.x, gp2.y - ti2 * 11 * sc4, 17 * sc4, 12 * sc4, 0, 0, 6.29); ctx.fill();
+      ctx.fillStyle = "#8b93a5";
+      ctx.beginPath(); ctx.ellipse(gp2.x, gp2.y - ti2 * 11 * sc4, 6 * sc4, 4 * sc4, 0, 0, 6.29); ctx.fill();
+    }
+  }
   if (theme === "petshop") {
     /* the counter + shelves stand on the floor too (v2.13, same
        draw-after-floor rule as the Arcade cabinets) */
@@ -2097,6 +2086,28 @@ function blockedAt(u, v) {
     if (Math.abs(u - .50) < .17 && Math.abs(v - .20) < .055) return true;
     if (Math.abs(u - .14) < .065 && Math.abs(v - .30) < .075) return true;
     if (Math.abs(u - .86) < .065 && Math.abs(v - .30) < .075) return true;
+  }
+  if (S.place === "downtown") { /* storefront footprints are solid (v2.15) */
+    for (var bi2 = 0; bi2 < BUILDINGS.length; bi2++) {
+      var bp4 = BUILDING_ISO[BUILDINGS[bi2].place];
+      if (bp4 && Math.abs(u - bp4[0]) < .082 && v < .19) return true;
+    }
+  }
+  if (S.place === "neighborhood") { /* house footprints are solid (v2.15) */
+    for (var hi3 = 0; hi3 < HOUSES.length; hi3++) {
+      var hp3 = HOUSE_ISO[HOUSES[hi3].place];
+      if (hp3 && Math.abs(u - hp3[0]) < .088 && v < .23) return true;
+    }
+  }
+  if (S.place === "park") { /* the fishing pond (v2.15) */
+    var pdx = (u - .68) / .17, pdy = (v - .55) / .17;
+    if (pdx * pdx + pdy * pdy < 1) return true;
+  }
+  if (S.place === "beach" && v < .30) return true; /* the sea (v2.15) */
+  if (S.place === "bank" && Math.abs(u - .5) < .21 && Math.abs(v - .78) < .06) return true; /* the counter (v2.15) */
+  if (S.place === "garage") { /* workbench + tyres (v2.15) */
+    if (Math.abs(u - .22) < .10 && Math.abs(v - .26) < .07) return true;
+    if (Math.abs(u - .80) < .06 && Math.abs(v - .32) < .06) return true;
   }
   var placed = S.placed[S.place] || [];
   for (var i = 0; i < placed.length; i++) {
@@ -2195,194 +2206,225 @@ function collectAllowance() {
   toast("Daily allowance: +" + amount + " coins 🏦");
   say(S.player.name, "Allowance day! +" + amount + " coins 🏦", player.x, player.y - .12);
 }
-function drawBankCounter(t) {
-  rollDay();
-  var k = W / 900;
-  var x0 = W * .33, x1 = W * .67, y0 = H * .795, y1 = H * .885;
-  ctx.fillStyle = "rgba(0,0,0,.12)";
-  ctx.beginPath(); ctx.ellipse((x0 + x1) / 2, y1 + 5, (x1 - x0) / 2, 7, 0, 0, 6.29); ctx.fill();
-  ctx.fillStyle = "#7a5c3e"; rr(x0, y0, x1 - x0, y1 - y0, 8); ctx.fill();
-  ctx.fillStyle = "#966f47"; rr(x0, y0, x1 - x0, 12, 8); ctx.fill();
-  ctx.fillStyle = "#5d4630"; rr(x0 + 12, y0 + 24, (x1 - x0) / 2 - 24, y1 - y0 - 34, 5); ctx.fill();
-  ctx.fillStyle = "#ffd166"; ctx.font = "900 " + Math.round(12 * k) + "px Nunito, sans-serif"; ctx.textAlign = "center";
-  ctx.fillText("BANK OF BUGZVILLE", (x0 + x1) / 2 + (x1 - x0) / 4, y0 + 44 * k);
-  if (!S.daily.bonus) {
-    var bobY = Math.sin(t * .004) * 4;
-    ctx.font = Math.round(24 * k) + "px serif";
-    ctx.fillText("💰", (x0 + x1) / 2, y0 - 34 + bobY);
-    var label = "Daily allowance — click the counter!";
-    ctx.font = "900 " + Math.round(12.5 * k) + "px Nunito, sans-serif";
-    var lw = ctx.measureText(label).width + 22;
-    ctx.fillStyle = "#ffffff";
-    rr((x0 + x1) / 2 - lw / 2, y0 - 66 + bobY, lw, 22, 11); ctx.fill();
-    ctx.fillStyle = "#7a4a00";
-    ctx.fillText(label, (x0 + x1) / 2, y0 - 51 + bobY);
-  } else {
-    ctx.fillStyle = "rgba(255,255,255,.8)";
-    ctx.font = "900 " + Math.round(12.5 * k) + "px Nunito, sans-serif";
-    ctx.fillText("🏦 Allowance paid today ✓", (x0 + x1) / 2, y0 - 12);
+/* ---------------- THE ISOMETRIC TOWN (v2.15) ----------------
+   The outdoor places join the interiors on the same iso projection:
+   one diamond ground per place, buildings and houses as iso boxes
+   along the back edges, trees and lamps as iso billboards. All
+   positions are world coords (u,v in 0..1) via posOf/isoToScreen,
+   so movement, A* and clicks needed no second system. */
+function isoDiamond(u0, v0, u1, v1, fill) {
+  var a = isoToScreen(u0, v0), b = isoToScreen(u1, v0), c = isoToScreen(u1, v1), d = isoToScreen(u0, v1);
+  ctx.fillStyle = fill;
+  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.fill();
+}
+function isoBox(u, v, w, d, hPx, top, left, right) {
+  var u0 = u - w / 2, u1 = u + w / 2, v0 = v - d / 2, v1 = v + d / 2;
+  var tT = isoToScreen(u0, v0), tR = isoToScreen(u1, v0), tB = isoToScreen(u1, v1), tL = isoToScreen(u0, v1);
+  ctx.fillStyle = "rgba(0,0,0,.20)";
+  ctx.beginPath(); ctx.ellipse((tL.x + tR.x) / 2, tB.y + 3, (tB.x - tL.x) * .52, 7, 0, 0, 6.29); ctx.fill();
+  ctx.fillStyle = left;
+  ctx.beginPath(); ctx.moveTo(tL.x, tL.y); ctx.lineTo(tB.x, tB.y); ctx.lineTo(tB.x, tB.y - hPx); ctx.lineTo(tL.x, tL.y - hPx); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = right;
+  ctx.beginPath(); ctx.moveTo(tR.x, tR.y); ctx.lineTo(tB.x, tB.y); ctx.lineTo(tB.x, tB.y - hPx); ctx.lineTo(tR.x, tR.y - hPx); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = top;
+  ctx.beginPath(); ctx.moveTo(tT.x, tT.y - hPx); ctx.lineTo(tR.x, tR.y - hPx); ctx.lineTo(tB.x, tB.y - hPx); ctx.lineTo(tL.x, tL.y - hPx); ctx.closePath(); ctx.fill();
+  return { x: (tT.x + tB.x) / 2, y: (tT.y + tB.y) / 2 - hPx };
+}
+function isoLabel(x, y, text) {
+  var sc = W / 900;
+  ctx.font = "800 " + Math.round(12 * sc) + "px Nunito, sans-serif";
+  var w = ctx.measureText(text).width + 18;
+  ctx.fillStyle = "rgba(23,26,46,.85)";
+  rr(x - w / 2, y - 17, w, 21, 10); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.textAlign = "center";
+  ctx.fillText(text, x, y - 2);
+}
+function drawIsoBuilding(b, t) {
+  var bp = BUILDING_ISO[b.place]; if (!bp) return;
+  var hPx = H * (.125 + ((b.place.length * 37) % 3) * .02);
+  var top = isoBox(bp[0], bp[1], .125, .125, hPx, b.color, shade(b.color, -.42), shade(b.color, -.6));
+  isoDiamond(bp[0] - .022, bp[1] + .052, bp[0] + .022, bp[1] + .08, "#171a2e"); /* the door */
+  /* lit windows on the front face */
+  ctx.fillStyle = darkFactor() > .3 ? "rgba(255,233,168,.95)" : "rgba(220,238,255,.75)";
+  for (var wnd = 0; wnd < 4; wnd++) {
+    var wfu = .22 + (wnd % 2) * .5, wfv = .34 + Math.floor(wnd / 2) * .36;
+    var wp2 = isoToScreen(bp[0] - .0625 + wfu * .125, bp[1] + .0625);
+    ctx.fillRect(wp2.x - 3, wp2.y - hPx * wfv - 3, 6, 6);
+  }
+  var glow = b.place === "club" && darkFactor() > .3;
+  if (glow) { ctx.save(); ctx.shadowColor = "#c9a6ff"; ctx.shadowBlur = 16; }
+  isoLabel(top.x, top.y - 6, b.icon + " " + b.name);
+  if (glow) ctx.restore();
+}
+function drawIsoHouse(hs, i, t) {
+  var hp = HOUSE_ISO[hs.place]; if (!hp) return;
+  var cols = ["#e8e2d2", "#c98b9b", "#9bb8c9"];
+  isoBox(hp[0], hp[1], .15, .15, H * .115, "#6b4a3a", shade(cols[i % 3], -.14), cols[i % 3]);
+  var top = isoBox(hp[0], hp[1], .095, .095, H * .175, "#54382a", "#6b4a3a", "#63452f");
+  isoDiamond(hp[0] - .02, hp[1] + .055, hp[0] + .02, hp[1] + .082, "#5a3f2f");
+  isoLabel(top.x, top.y - 6, hs.icon + " " + hs.name);
+}
+function drawIsoTree(u, v, s) {
+  var p = posOf({ x: u, y: v });
+  ctx.fillStyle = "rgba(0,0,0,.18)";
+  ctx.beginPath(); ctx.ellipse(p.x, p.y + 2, 16 * s, 5 * s, 0, 0, 6.29); ctx.fill();
+  ctx.fillStyle = "#6b4a3a"; ctx.fillRect(p.x - 3 * s, p.y - 26 * s, 6 * s, 26 * s);
+  ellipse(p.x, p.y - 34 * s, 20 * s, 16 * s, "#3f7a52");
+  ellipse(p.x - 9 * s, p.y - 28 * s, 14 * s, 11 * s, "#4a8c5f");
+  ellipse(p.x + 8 * s, p.y - 40 * s, 13 * s, 11 * s, "#35704a");
+}
+function drawIsoXmasTree(u, v, t) {
+  var p = posOf({ x: u, y: v });
+  var s = (W / 900) * 1.15, tx2 = p.x, ty2 = p.y + 4;
+  ctx.fillStyle = "#6b4a3a"; ctx.fillRect(tx2 - 5 * s, ty2 - 14 * s, 10 * s, 14 * s);
+  for (var tier = 0; tier < 3; tier++) {
+    var twd = 40 * s * (1 - tier * .24), tyy = ty2 - 14 * s - tier * 30 * s;
+    ctx.fillStyle = tier % 2 ? "#2e7d46" : "#359457";
+    ctx.beginPath();
+    ctx.moveTo(tx2 - twd, tyy); ctx.lineTo(tx2 + twd, tyy); ctx.lineTo(tx2, tyy - 42 * s);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.75)";
+    ctx.beginPath();
+    ctx.moveTo(tx2 - twd * .55, tyy - 14 * s); ctx.lineTo(tx2 + twd * .55, tyy - 14 * s); ctx.lineTo(tx2, tyy - 42 * s);
+    ctx.closePath(); ctx.fill();
   }
 }
-
-function drawOutdoor(theme, t) {
+function drawIsoXmasBulbs(u, v, t) {
+  var p = posOf({ x: u, y: v });
+  var s = (W / 900) * 1.15, tx2 = p.x, ty2 = p.y + 4;
+  var bulbCols = ["#ff5c5c", "#ffd35c", "#5cc8ff", "#ff8ad8", "#9dff70"];
+  for (var b3 = 0; b3 < 14; b3++) {
+    var bx2 = tx2 + Math.sin(b3 * 2.4) * 34 * s * (1 - (b3 % 3) * .2);
+    var by2 = ty2 - 22 * s - b3 * 6.4 * s;
+    ctx.globalAlpha = .55 + .45 * Math.sin(t * .004 + b3 * 1.7);
+    ellipse(bx2, by2, 3.2 * s, 3.2 * s, bulbCols[b3 % bulbCols.length]);
+  }
+  ctx.globalAlpha = 1;
+  ellipse(tx2, ty2 - 128 * s, 5.5 * s, 5.5 * s, "#ffe066");
+}
+function drawIsoLamp(u, v, dkNow) {
+  var p = posOf({ x: u, y: v });
+  ctx.strokeStyle = "rgba(30,32,48,.85)"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - 44); ctx.stroke();
+  if (dkNow > .25) {
+    var lg = ctx.createRadialGradient(p.x, p.y - 44, 2, p.x, p.y - 44, 48);
+    lg.addColorStop(0, "rgba(255,216,140," + (.5 * dkNow).toFixed(3) + ")"); lg.addColorStop(1, "rgba(255,216,140,0)");
+    ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(p.x, p.y - 44, 48, 0, 6.29); ctx.fill();
+  }
+  ellipse(p.x, p.y - 44, 4.5, 4.5, dkNow > .25 ? "#ffe9b0" : "#cfd6e4");
+}
+function drawIsoTownStatic(theme, t) {
   drawSky(theme);
-  var hz = H * .42 + 20;
   var dkNow = darkFactor();
-  if (theme === "city" || theme === "market" || dkNow > .5) drawStars(t);
-  if (dkNow > .5) { /* a crescent moon for everyone after dark (v2.5) */
-    ellipse(W * .82, H * .12, 22, 22, "#fdf3d0");
-    ellipse(W * .845, H * .105, 19, 19, (SKIES[theme] || SKIES.city)[1]);
+  if (theme === "city" || dkNow > .5) drawStars(t);
+  if (dkNow > .5) {
+    ellipse(W * .82, H * .10, 22, 22, "#fdf3d0");
+    ellipse(W * .845, H * .085, 19, 19, (SKIES[theme] || SKIES.city)[1]);
   } else {
-    ellipse(W * .78, H * .13, 26, 26, theme === "beach" ? "#fff1c9" : "#fff8d8");
-    ctx.globalAlpha = .22; ellipse(W * .78, H * .13, 44, 44, "#fff"); ctx.globalAlpha = 1;
+    ellipse(W * .80, H * .11, 26, 26, theme === "beach" ? "#fff1c9" : "#fff8d8");
+    ctx.globalAlpha = .22; ellipse(W * .80, H * .11, 44, 44, "#fff"); ctx.globalAlpha = 1;
   }
+  var g = isoGeom();
+  /* distant hills / skyline silhouette behind the diamond */
   var far = theme === "beach" ? "#2a6b8a" : theme === "park" ? "#2f5a44" : "#2b3450";
-  if (theme === "city" || theme === "market") {
-    for (var i = 0; i < 16; i++) {
-      var bw = W / 16, bx = i * bw, bh = 40 + ((i * 37) % 110);
-      ctx.fillStyle = far; ctx.fillRect(bx, hz - bh, bw - 3, bh);
-      ctx.fillStyle = "rgba(255,220,140,.55)";
-      for (var r = 0; r < bh / 18 - 1; r++)
-        for (var c = 0; c < 3; c++)
-          if ((i + r + c) % 3) ctx.fillRect(bx + 6 + c * (bw / 4), hz - bh + 8 + r * 17, 4, 6);
+  ctx.fillStyle = far; ctx.globalAlpha = .75;
+  ctx.beginPath(); ctx.moveTo(0, g.ty + g.hh * .55);
+  for (var x = 0; x <= W; x += 24) ctx.lineTo(x, g.ty + g.hh * .55 - 24 - Math.sin(x * .006 + (theme === "park" ? 2 : 0)) * 20);
+  ctx.lineTo(W, g.ty + g.hh * .55); ctx.closePath(); ctx.fill();
+  ctx.globalAlpha = 1;
+  /* the ground diamond, checker-shaded like the room floors */
+  var groundC = theme === "beach" ? "#f0d9a8" : theme === "park" ? "#5f9e6b" : theme === "suburb" ? "#79b657" : "#7d879f";
+  var COLS = 12, ROWS = 12;
+  for (var i = 0; i < COLS; i++) {
+    for (var j = 0; j < ROWS; j++) {
+      var u0 = i / COLS, v0 = j / ROWS, u1 = (i + 1) / COLS, v1 = (j + 1) / ROWS;
+      var base = groundC;
+      if (theme === "beach" && v0 < .34) base = "#57a8cf"; /* the sea */
+      isoDiamond(u0, v0, u1, v1, shade(base, ((i + j) % 2 ? -.04 : .04)));
     }
   }
+  ctx.strokeStyle = "rgba(40,35,60,.25)"; ctx.lineWidth = 2;
+  var cT = isoToScreen(0, 0), cR = isoToScreen(1, 0), cB = isoToScreen(1, 1), cL = isoToScreen(0, 1);
+  ctx.beginPath(); ctx.moveTo(cT.x, cT.y); ctx.lineTo(cR.x, cR.y); ctx.lineTo(cB.x, cB.y); ctx.lineTo(cL.x, cL.y); ctx.closePath(); ctx.stroke();
   if (theme === "city") {
-    drawBuildings(hz);
-    /* Christmas in BugzVille (v0.6): the Downtown tree, lit and twinkling.
-       Moved to the far right in v2.6 so the Arcade gets its storefront. */
-    var tx2 = W * .945, ty2 = hz + 6, tw = 44, th = 100;
-    ctx.fillStyle = "#6b4a3a"; ctx.fillRect(tx2 - 6, ty2 - 16, 12, 16);
-    for (var tier = 0; tier < 3; tier++) {
-      var twd = tw * (1 - tier * .24), tyy = ty2 - 16 - tier * (th / 3);
-      ctx.fillStyle = tier % 2 ? "#2e7d46" : "#359457";
-      ctx.beginPath();
-      ctx.moveTo(tx2 - twd, tyy); ctx.lineTo(tx2 + twd, tyy); ctx.lineTo(tx2, tyy - th / 2.4);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = "rgba(255,255,255,.75)";
-      ctx.beginPath();
-      ctx.moveTo(tx2 - twd * .55, tyy - th / 6.2); ctx.lineTo(tx2 + twd * .55, tyy - th / 6.2); ctx.lineTo(tx2, tyy - th / 2.4);
-      ctx.closePath(); ctx.fill();
-    }
-    var bulbCols = ["#ff5c5c", "#ffd35c", "#5cc8ff", "#ff8ad8", "#9dff70"];
-    for (var b3 = 0; b3 < 14; b3++) {
-      var bx2 = tx2 + Math.sin(b3 * 2.4) * tw * .55 * (1 - (b3 % 3) * .2);
-      var by2 = ty2 - 24 - b3 * 7.4;
-      ctx.globalAlpha = .55 + .45 * Math.sin(t * .004 + b3 * 1.7);
-      ellipse(bx2, by2, 3.4, 3.4, bulbCols[b3 % bulbCols.length]);
-    }
-    ctx.globalAlpha = 1;
-    ellipse(tx2, ty2 - th - 8, 6, 6, "#ffe066");
-  }
-  if (theme === "beach") {
-    ctx.fillStyle = far; ctx.beginPath(); ctx.moveTo(0, hz);
-    for (var x = 0; x <= W; x += 20) ctx.lineTo(x, hz - 18 - Math.sin(x * .01) * 14);
-    ctx.lineTo(W, hz); ctx.closePath(); ctx.fill();
-  } else {
-    for (var k = 0; k < 3; k++) {
-      ctx.globalAlpha = .55 - k * .12; ctx.fillStyle = far;
-      ctx.beginPath(); ctx.moveTo(0, hz);
-      for (var xx = 0; xx <= W; xx += 24) ctx.lineTo(xx, hz - 30 - Math.sin(xx * .006 + k) * 34 - k * 16);
-      ctx.lineTo(W, hz); ctx.closePath(); ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  }
-  var groundC = theme === "beach" ? "#f0d9a8" : theme === "park" ? "#5f9e6b" : theme === "market" ? "#b6a6c8" : "#7d879f";
-  var gg = ctx.createLinearGradient(0, hz, 0, H);
-  gg.addColorStop(0, groundC); gg.addColorStop(1, shade(groundC, -.22));
-  ctx.fillStyle = gg; ctx.fillRect(0, hz, W, H - hz);
-  if (theme !== "beach") { /* v0.6: snow settling on the ground */
-    ctx.fillStyle = "rgba(255,255,255,.20)"; ctx.fillRect(0, hz, W, H - hz);
-  }
-  if (theme === "beach") {
-    var sg = ctx.createLinearGradient(0, hz - 46, 0, hz + 4);
-    sg.addColorStop(0, "#4fb6d6"); sg.addColorStop(1, "#8fe0ef");
-    ctx.fillStyle = sg; ctx.fillRect(0, hz - 46, W, 50);
-    ctx.strokeStyle = "rgba(255,255,255,.6)"; ctx.lineWidth = 2;
-    for (var w = 0; w < 6; w++) {
-      var y = hz - 40 + w * 8;
-      ctx.beginPath();
-      for (var px = 0; px < W; px += 12) ctx.lineTo(px, y + Math.sin((px + t * .06) * .05 + w) * 2.4);
-      ctx.stroke();
-    }
-  }
-  if (theme === "city" || theme === "market") {
-    ctx.fillStyle = "rgba(255,255,255,.10)";
-    for (var s = 0; s < 10; s++) ctx.fillRect(0, hz + 8 + s * 26, W, 8);
-  }
-  if (theme === "park") {
-    /* the fishing pond (v0.8) */
-    ellipse(W * .68, hz + 96, W * .13, 34, "#3d7ea6");
-    ellipse(W * .68, hz + 92, W * .115, 28, "#57a8cf");
-    ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(W * .68, hz + 92, W * .09, 20, 0, 0, 6.29); ctx.stroke();
-    for (var p = 0; p < 7; p++) {
-      var tx = (p + .5) * W / 7 + Math.sin(p) * 12, ty = hz + 18 + (p % 3) * 24;
-      ctx.fillStyle = "#2f5a3f"; ctx.fillRect(tx - 3, ty - 26, 6, 26);
-      ellipse(tx, ty - 32, 20, 16, "#3f7a52");
-      ellipse(tx - 8, ty - 28, 14, 11, "#4a8c5f");
-    }
+    isoDiamond(.435, 0, .565, 1, "rgba(40,44,66,.45)");
+    isoDiamond(0, .435, 1, .565, "rgba(40,44,66,.45)");
+    isoDiamond(.435, .435, .565, .565, "rgba(255,255,255,.07)");
+    BUILDINGS.forEach(function (b) { drawIsoBuilding(b, t); });
+    drawIsoXmasTree(.945, .36, t);
+    drawIsoTree(.045, .60, 1);
+    drawIsoLamp(.40, .40, dkNow); drawIsoLamp(.62, .62, dkNow);
+    drawIsoLamp(.14, .66, dkNow); drawIsoLamp(.86, .40, dkNow);
   }
   if (theme === "suburb") {
-    var cols = ["#c98b9b", "#9bb8c9", "#c9b28b", "#a89bc9", "#8bc9a8"];
-    for (var h = 0; h < 5; h++) {
-      var hx = (h + .5) * W / 5, hy = hz + 6;
-      ctx.fillStyle = cols[h]; rr(hx - 52, hy - 74, 104, 74, 6); ctx.fill();
-      ctx.fillStyle = "#6b4a3a"; ctx.beginPath();
-      ctx.moveTo(hx - 60, hy - 74); ctx.lineTo(hx, hy - 104); ctx.lineTo(hx + 60, hy - 74);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = "rgba(255,225,150,.9)";
-      rr(hx - 16, hy - 54, 20, 18, 3); ctx.fill();
-      rr(hx + 10, hy - 54, 20, 18, 3); ctx.fill();
-      ctx.fillStyle = "#5a3f2f"; rr(hx - 9, hy - 30, 18, 30, 2); ctx.fill();
-    }
-    /* name plates on the enterable houses (v1.2) */
+    HOUSES.forEach(function (hs, hi) { drawIsoHouse(hs, hi, t); });
+    var decoCols = ["#a89bc9", "#8bc9a8", "#c9b28b", "#9bb8c9"];
+    [[.07, .44], [.07, .74], [.93, .44], [.93, .74]].forEach(function (dp, di) {
+      isoBox(dp[0], dp[1], .11, .11, H * .10, "#5d4a3a", shade(decoCols[di % 4], -.14), decoCols[di % 4]);
+    });
+    isoDiamond(0, .80, 1, .94, "rgba(60,58,70,.45)");
     HOUSES.forEach(function (hs) {
-      var px = hs.x * W;
-      rr(px - 52, hy - 132, 104, 21, 10); ctx.fillStyle = "rgba(23,26,46,.82)"; ctx.fill();
-      ctx.fillStyle = "#fff"; ctx.font = "800 11.5px Nunito, sans-serif"; ctx.textAlign = "center";
-      ctx.fillText(hs.icon + " " + hs.name, px, hy - 117);
+      var hp = HOUSE_ISO[hs.place];
+      if (hp) isoDiamond(hp[0] - .028, .26, hp[0] + .028, .80, "rgba(215,205,185,.55)");
     });
-  }
-  /* streetlamps switch on after dark (v2.5) */
-  if (dkNow > .25 && (theme === "city" || theme === "suburb" || theme === "park")) {
-    var lampXs = theme === "park" ? [.18, .5, .86] : [.07, .27, .5, .73, .93];
-    lampXs.forEach(function (lx) {
-      var x = lx * W, yTop = hz + 4;
-      ctx.strokeStyle = "rgba(30,32,48,.8)"; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(x, yTop + 42); ctx.lineTo(x, yTop); ctx.stroke();
-      var lg = ctx.createRadialGradient(x, yTop, 2, x, yTop, 48);
-      lg.addColorStop(0, "rgba(255,216,140," + (.5 * dkNow).toFixed(3) + ")"); lg.addColorStop(1, "rgba(255,216,140,0)");
-      ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(x, yTop, 48, 0, 6.29); ctx.fill();
-      ellipse(x, yTop, 4.5, 4.5, "#ffe9b0");
-    });
-  }
-  /* water shimmer (v2.1): sun glints dancing on the sea + the park pond */
-  if (theme === "beach") {
-    ctx.fillStyle = "#ffffff";
-    for (var gi = 0; gi < 26; gi++) {
-      var gx = ((gi * 173) % 997) / 997 * W;
-      var gy = hz - 42 + ((gi * 61) % 38);
-      var ga = Math.sin(t * .004 + gi * 1.93);
-      if (ga <= .15) continue;
-      ctx.globalAlpha = (ga - .15) * .55;
-      ctx.fillRect(gx, gy, 5 + (gi % 4) * 2.5, 1.7);
-    }
-    ctx.globalAlpha = 1;
+    drawIsoTree(.30, .48, 1); drawIsoTree(.68, .52, 1.1); drawIsoTree(.45, .30, .9);
+    drawIsoLamp(.30, .78, dkNow); drawIsoLamp(.70, .78, dkNow);
   }
   if (theme === "park") {
-    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.6;
-    for (var pi2 = 0; pi2 < 9; pi2++) {
-      var pa = (pi2 * 2.4) % (Math.PI * 2), pr = .25 + ((pi2 * 37) % 60) / 100;
-      var px2 = W * .68 + Math.cos(pa) * W * .115 * pr;
-      var py2 = hz + 92 + Math.sin(pa) * 26 * pr;
-      var pga = Math.sin(t * .0035 + pi2 * 2.2);
-      if (pga <= .1) continue;
-      ctx.globalAlpha = (pga - .1) * .6;
-      ctx.beginPath(); ctx.ellipse(px2, py2, 6 + (pi2 % 3) * 3, 2.2, 0, Math.PI * .15, Math.PI * .85); ctx.stroke();
+    isoDiamond(.465, 0, .535, 1, "#c9b18a");
+    isoDiamond(0, .465, 1, .535, "#c9b18a");
+    var pond = posOf({ x: .68, y: .55 });
+    ellipse(pond.x, pond.y, g.hw * .19, g.hw * .095, "#3d7ea6");
+    ellipse(pond.x, pond.y - 2, g.hw * .165, g.hw * .08, "#57a8cf");
+    [[.12, .18], [.30, .12], [.88, .20], [.10, .62], [.90, .78], [.24, .86], [.52, .16]].forEach(function (tp) { drawIsoTree(tp[0], tp[1], 1.05); });
+    drawIsoLamp(.20, .42, dkNow); drawIsoLamp(.82, .34, dkNow); drawIsoLamp(.48, .82, dkNow);
+  }
+  if (theme === "beach") {
+    drawIsoTree(.90, .52, 1.1); drawIsoTree(.08, .58, 1);
+  }
+}
+function drawIsoTownLive(theme, t) {
+  if (theme === "city") drawIsoXmasBulbs(.945, .36, t);
+  if (theme === "beach") {
+    ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 2;
+    for (var wv = 0; wv < 3; wv++) {
+      ctx.beginPath();
+      for (var uu = 0; uu <= 1.001; uu += .05) {
+        var wp = isoToScreen(uu, .325 + wv * .014 + Math.sin(uu * 9 + t * .002 + wv * 2) * .006);
+        if (uu === 0) ctx.moveTo(wp.x, wp.y); else ctx.lineTo(wp.x, wp.y);
+      }
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#ffffff";
+    for (var gi = 0; gi < 22; gi++) {
+      var gp = isoToScreen(((gi * 173) % 997) / 997, .04 + ((gi * 61) % 26) / 100);
+      var ga = Math.sin(t * .004 + gi * 1.93);
+      if (ga <= .15) continue;
+      ctx.globalAlpha = (ga - .15) * .5;
+      ctx.fillRect(gp.x, gp.y, 5 + (gi % 4) * 2.5, 1.7);
     }
     ctx.globalAlpha = 1;
   }
+}
+/* the static town (sky, ground, buildings, trees, lamps) is rendered
+   once per place/size/light-bucket into an offscreen canvas — the
+   per-frame cost of the iso town is then one drawImage plus the
+   small live pass (bulbs, waves) and the actors (v2.15 perf) */
+var townStatic = { key: "", cv: null };
+function drawIsoTown(theme, t) {
+  var key = S.place + "|" + W + "x" + H + "|" + Math.round(darkFactor() * 12);
+  if (townStatic.key !== key) {
+    townStatic.key = key;
+    if (!townStatic.cv) townStatic.cv = document.createElement("canvas");
+    townStatic.cv.width = Math.max(2, Math.round(W * DPR)); townStatic.cv.height = Math.max(2, Math.round(H * DPR));
+    var realCtx = ctx;
+    ctx = townStatic.cv.getContext("2d");
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    drawIsoTownStatic(theme, t);
+    ctx = realCtx;
+  }
+  ctx.drawImage(townStatic.cv, 0, 0, W, H);
+  drawIsoTownLive(theme, t);
 }
 
 /* --- furniture --- */
@@ -2744,45 +2786,10 @@ function draw(t) {
     ctx.translate(W / 2, H / 2); ctx.scale(camZoom, camZoom); ctx.translate(-W / 2, -H / 2);
   }
 
-  if (isIso()) {
+  if (isIso() && place.kind === "outdoor") {
+    drawIsoTown(place.theme, t);
+  } else if (isIso()) {
     drawIsoRoom(t);
-  } else if (place.kind === "indoor") {
-    drawRoom(wall, floor);
-    var nightWin = darkFactor() > .5;
-    if (place.theme === "home") drawWindow(W * .08, H * .10, W * .16, H * .18, nightWin);
-    if (place.theme === "cafe") drawWindow(W * .70, H * .10, W * .20, H * .20, nightWin);
-    if (place.theme === "club") {
-      ctx.globalAlpha = .45;
-      for (var i = 0; i < 4; i++) {
-        var hue = (t * .06 + i * 90) % 360;
-        var g = ctx.createRadialGradient(W * (.2 + i * .2), H * .1, 10, W * (.2 + i * .2), H * .1, W * .3);
-        g.addColorStop(0, "hsla(" + hue + ",90%,65%,.55)");
-        g.addColorStop(1, "transparent");
-        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-      }
-      ctx.globalAlpha = 1;
-      ellipse(W * .5, H * .16, 34, 34, "#fff6d0");
-      ctx.globalAlpha = .3; ellipse(W * .5, H * .16, 60, 60, "#fff"); ctx.globalAlpha = 1;
-    }
-    if (place.theme === "bank") {
-      ctx.fillStyle = "#d8cff0";
-      for (var b = 0; b < 5; b++) ctx.fillRect(W * .1 + b * W * .17, H * .12, W * .1, H * .22);
-      ctx.fillStyle = "#b9aee0";
-      for (var b2 = 0; b2 < 5; b2++) ctx.fillRect(W * .1 + b2 * W * .17, H * .34, W * .1, 8);
-      drawBankCounter(t);
-    }
-    if (place.theme === "garage") {
-      ctx.fillStyle = "rgba(0,0,0,.30)"; ctx.fillRect(0, 0, W, H * .42);
-      ctx.strokeStyle = "rgba(255,255,255,.07)"; ctx.lineWidth = 2;
-      for (var l = 0; l < 14; l++) {
-        ctx.beginPath();
-        ctx.moveTo(l * W / 13, H * .42);
-        ctx.lineTo(W * .5 + (l - 6.5) * W * .16, H);
-        ctx.stroke();
-      }
-    }
-  } else {
-    drawOutdoor(place.theme, t);
   }
 
   var k = W / 900;
@@ -2845,10 +2852,10 @@ function draw(t) {
 
   var car = null;
   for (var ci = 0; ci < S.cars.length; ci++) if (S.cars[ci].id === S.activeCar) car = S.cars[ci];
-  if (car && !isIso()) { /* cars stay outside iso rooms */
+  if (car && (place.kind === "outdoor" || S.place === "garage")) { /* v2.15: cars park in the iso town + garage */
     var cdef = itemDef(car.itemId);
     var cp = (car.park && car.park[S.place]) || { x: .64, y: .87 };
-    if (cdef) drawCar(cdef, cp.x * W, cp.y * H, k * 1.15);
+    if (cdef) { var cps = posOf(cp); drawCar(cdef, cps.x, cps.y, k * 1.15); }
   }
 
   for (var pi = 0; pi < particles.length; pi++) {
@@ -3113,7 +3120,7 @@ stage.addEventListener("pointerdown", function (e) {
   }
 
   /* 0) the Bank counter comes first — Ash likes to nap right in front of it (v1.8) */
-  if (S.place === "bank" && p.x > .32 && p.x < .68 && p.y > .76 && p.y < .91) { collectAllowance(); return; }
+  if (S.place === "bank" && Math.abs(p.x - .5) < .20 && p.y > .68 && p.y < .92) { collectAllowance(); return; }
 
   /* 0.2) Arcade cabinets (v2.6): click a machine to play, the counter to trade */
   var cabHit = arcadeCabAt(px);
@@ -3146,9 +3153,9 @@ stage.addEventListener("pointerdown", function (e) {
 
   var car = null;
   for (var ci = 0; ci < S.cars.length; ci++) if (S.cars[ci].id === S.activeCar) car = S.cars[ci];
-  if (car && !isIso()) {
+  if (car && (PLACES[S.place].kind === "outdoor" || S.place === "garage")) {
     var cp = car.park && car.park[S.place];
-    if (cp && Math.hypot((cp.x - p.x) * W, (cp.y - .03 - p.y) * H) < 52 * k) { drive(); return; }
+    if (cp && distPx(cp, px) < 60 * k) { drive(); return; }
   }
 
   /* 2.5) buildings + houses: click to walk in (v1.1 / v1.2) */
@@ -4243,6 +4250,7 @@ $("#startBtn").onclick = function () {
    CREDITS_MD is CREDITS.md embedded verbatim so the LPC sprite
    attributions are readable without leaving the game. */
 var VERSIONS = [
+  { v: "2.15.0", t: "The Whole Town, Isometric", n: "Every last corner of BugzVille now renders in the same isometric projection: Downtown, the Neighborhood, the Park and the Beach are iso diamonds with the storefronts and houses standing as little 3D boxes along the back, trees and lamps planted on the grid, the Park pond and the Beach sea laid into the ground itself. The Bank and the Garage come along too — the Bank keeps its clickable allowance counter, the Garage gains a workbench and a stack of tyres, and your car now parks properly in the iso town. WASD and click-to-move travel in true screen directions outdoors (the v2.8.1 fix, now everywhere), A* pathfinding routes you around buildings, houses, the pond and the sea, and fishing, driving, weather, day/night and photo mode all work on the new ground." },
   { v: "2.14.0", t: "The Quiet Town", n: "The AI townsfolk have moved out — Mia, Leo, Poppy and the whole cast are gone, and so are friendship hearts, gifts to NPCs, house parties and home visitors. The town is being prepped for real players on a future server. Shops are self-serve now: the Pet Shop counter and shelves open the sheet directly, and Café/Market shift orders arrive as tickets at the counter — click one to serve it. Ash stays, of course: he is your dog, and feeding, fetch, stick gifts and collars all work exactly as before. Mia's and Leo's houses stay too, as quiet empty houses with their furniture. Old saves load fine — the old friendship data is simply dropped." },
   { v: "2.13.0", t: "The Pet Shop", n: "Downtown gains a sixth storefront: the Pet Shop, where Poppy minds the counter. Everything in it is for Ash. Gourmet Biscuits (25c) are premium treats — feed him one from his right-click menu for double the bond and XP of a fridge snack. The Fetch Ball (60c) unlocks Throw Ball: Ash chases it down, picks it up and brings it back, +1 bond a fetch (up to 3 a day). And collar colours (40c each — Blue, Green, Purple, Gold) replace his classic red anywhere he goes: town, My Rooms and the Yard all draw the collar he's actually wearing, and red stays free forever. Purchases live in your town save, so an old save just wakes up with the red collar, no ball and an empty treat pocket." },
   { v: "2.12.0", t: "Ash care", n: "Ash has a bond of his own now. Right-click him and Feed Ash — a fridge snack, once per in-game day — or feed him from the My Rooms Kitchen (grab a snack from the fridge, then click Ash to share it). Feeding and petting grow his bond through the same tiers as your town friendships (Friendly, Friend, Best friend), and he does a happy spin with hearts every time he's fed — Best friends get extra sparkle. And now and then, when you arrive somewhere or a new day rolls in, Ash trots up carrying a stick and drops it at your feet for coins or XP — the better your bond, the better the gift. His bond lives in your town save, so it follows you between town and rooms." },
