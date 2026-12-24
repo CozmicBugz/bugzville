@@ -191,7 +191,7 @@ function blankSave() {
     v: 1, started: false,
     player: { name: "You", skin: SKINS[0], hair: HAIRS[0], shirt: SHIRTS[0], hairStyle: "classic", accessory: null },
     coins: 1500, gems: 10, xp: 0, energy: 100, place: "downtown", outfit: "tee",
-    owned: [], placed: {}, walls: {}, floors: {}, cars: [], activeCar: null, catchBag: {},
+    owned: [], placed: {}, build: {}, walls: {}, floors: {}, cars: [], activeCar: null, catchBag: {},
     tickets: 0, /* Arcade tickets (v2.6) */
     clock: 600, weather: null,
     ash: { bond: 0, lastFedDay: -1, gifts: 0, day: 0, giftDay: -1, petDay: -1, petCount: 0,
@@ -216,7 +216,7 @@ function load() {
     S.player = Object.assign(blankSave().player, d.player || {});
     S.stats = Object.assign(blankSave().stats, d.stats || {});
     S.daily = Object.assign({ quests: {}, bonus: false }, d.daily || {});
-    S.placed = d.placed || {}; S.walls = d.walls || {}; S.floors = d.floors || {};
+    S.placed = d.placed || {}; S.build = d.build || {}; S.walls = d.walls || {}; S.floors = d.floors || {};
     S.cars = d.cars || []; S.owned = d.owned || []; S.flags = d.flags || {}; S.catchBag = d.catchBag || {};
     delete S.friends; /* v2.14: NPC friendship retired — old saves load fine, the field is dropped */
     S.ash = Object.assign(blankSave().ash, d.ash || {}); /* v2.12: old saves get Ash defaults (bond 0) */
@@ -2107,6 +2107,13 @@ function blockedAt(u, v) {
     if (Math.abs(u - .14) < .065 && Math.abs(v - .30) < .075) return true;
     if (Math.abs(u - .86) < .065 && Math.abs(v - .30) < .075) return true;
   }
+  if (S.place === "neighborhood" && S.build) { /* Build Mode pieces are solid (v2.17) */
+    var bc = buildCellOf(u, v);
+    if (bc) {
+      var bk = buildOccupied(bc.cu, bc.cv, null);
+      if (bk) { var bd = itemDef(S.build[bk].id); if (bd && !BUILD_FLAT[bd.kind]) return true; }
+    }
+  }
   if (S.place === "neighborhood") { /* the fenced yard is solid; the gate gap at the path is open (v2.16) */
     if (Math.abs(v - .30) < .016 && u > .028 && u < .222 && !(u > .098 && u < .142)) return true;
     if (Math.abs(u - .035) < .014 && v > .168 && v < .30) return true;
@@ -2218,6 +2225,127 @@ function setPlayerTarget(x, y) {
   setActorTarget(player, x, y);
   if (!isIso()) player.ty = clamp(y, PLACES[S.place].kind === "indoor" ? .45 : .44, .95);
   player.action = null; player.actionT = 0;
+}
+
+/* ---------------- BUILD MODE (v2.17) ----------------
+   A grid over the front lot of My Home in the Neighborhood. Pick a
+   piece in the build bar, click a cell to build it (coins), click a
+   placed piece to remove it (full refund). Pieces live in S.build,
+   keyed by their anchor cell, and block movement like real things. */
+var LOT = { u0: .04, v0: .34, cols: 8, rows: 6, cell: .05 };
+var buildMode = false, buildSel = null, buildRot = 0, buildHover = null;
+var BUILD_FP2 = { wallseg: 1, doorpiece: 1, windowpiece: 1, roofpiece: 1, fence: 1, gate: 1, sofa: 1, bed: 1, counter: 1, dresser: 1, shelf: 1, table: 1, tv: 1, fridge: 1, piano: 1, pool: 1, fire: 1, bath: 1, desk: 1 };
+var BUILD_FLAT = { pathtile: 1, rug: 1 };
+function buildFootprint(def, r) {
+  if (def && BUILD_FP2[def.kind]) return r ? { w: 1, d: 2 } : { w: 2, d: 1 };
+  return { w: 1, d: 1 };
+}
+function buildCellOf(u, v) {
+  var cu = Math.floor((u - LOT.u0) / LOT.cell), cv = Math.floor((v - LOT.v0) / LOT.cell);
+  if (cu < 0 || cv < 0 || cu >= LOT.cols || cv >= LOT.rows) return null;
+  return { cu: cu, cv: cv };
+}
+function buildCellCenter(cu, cv) { return { x: LOT.u0 + (cu + .5) * LOT.cell, y: LOT.v0 + (cv + .5) * LOT.cell }; }
+function buildSceneryBlocked(cu, cv) {
+  var c = buildCellCenter(cu, cv);
+  return Math.hypot(c.x - .07, c.y - .44) < .06 || Math.hypot(c.x - .30, c.y - .48) < .06;
+}
+function buildOccupied(cu, cv, ignoreKey) {
+  for (var key in S.build) {
+    if (key === ignoreKey) continue;
+    var e = S.build[key], parts = key.split(","), au = +parts[0], av = +parts[1];
+    var fp = buildFootprint(itemDef(e.id), e.r || 0);
+    if (cu >= au && cu < au + fp.w && cv >= av && cv < av + fp.d) return key;
+  }
+  return null;
+}
+function buildCanPlace(cu, cv, def, r) {
+  var fp = buildFootprint(def, r);
+  for (var i = 0; i < fp.w; i++) for (var j = 0; j < fp.d; j++) {
+    var cu2 = cu + i, cv2 = cv + j;
+    if (cu2 >= LOT.cols || cv2 >= LOT.rows) return false;
+    if (buildSceneryBlocked(cu2, cv2)) return false;
+    if (buildOccupied(cu2, cv2, null)) return false;
+  }
+  return true;
+}
+function buildEntryAt(u, v) {
+  var cell = buildCellOf(u, v); if (!cell) return null;
+  var key = buildOccupied(cell.cu, cell.cv, null);
+  return key ? { key: key, e: S.build[key] } : null;
+}
+function renderBuildBar() {
+  var host = $("#buildItems"); if (!host) return;
+  var items = ITEMS.filter(function (i) { return (i.cat === "build" || i.cat === "furniture") && i.kind; });
+  host.innerHTML = items.map(function (i) {
+    var on = buildSel === i.id;
+    return '<button class="decor-chip' + (on ? " on" : "") + '" data-bchip="' + i.id + '"><span class="ic">' + i.ic + "</span>" + esc(i.n) + ' <span class="cnt">' + i.price + "c</span></button>";
+  }).join("");
+  $$("[data-bchip]", host).forEach(function (b) {
+    b.onclick = function () {
+      buildSel = buildSel === b.dataset.bchip ? null : b.dataset.bchip;
+      renderBuildBar(); sfx("click");
+    };
+  });
+}
+function enterBuild() {
+  if (editMode) exitDecorate();
+  buildMode = true; buildSel = null; buildHover = null;
+  $("#btnBuild").classList.add("on");
+  $("#buildBar").hidden = false;
+  renderBuildBar();
+  toast("Building on your lot — pick a piece, click a cell 🧱");
+  sfx("click");
+}
+function exitBuild() {
+  buildMode = false; buildSel = null; buildHover = null;
+  var b = $("#btnBuild"); if (b) b.classList.remove("on");
+  var bar = $("#buildBar"); if (bar) bar.hidden = true;
+  save();
+}
+function drawBuildGrid() {
+  for (var cu = 0; cu < LOT.cols; cu++) for (var cv = 0; cv < LOT.rows; cv++) {
+    var u0 = LOT.u0 + cu * LOT.cell, v0 = LOT.v0 + cv * LOT.cell;
+    var blockedCell = buildSceneryBlocked(cu, cv) || !!buildOccupied(cu, cv, null);
+    isoDiamond(u0 + .002, v0 + .002, u0 + LOT.cell - .002, v0 + LOT.cell - .002,
+      blockedCell ? "rgba(255,90,90,.10)" : ((cu + cv) % 2 ? "rgba(255,255,255,.10)" : "rgba(255,255,255,.20)"));
+  }
+  if (buildHover && buildSel) {
+    var def = itemDef(buildSel), fp = buildFootprint(def, buildRot);
+    var ok = buildCanPlace(buildHover.cu, buildHover.cv, def, buildRot) && S.coins >= (def ? def.price : 0);
+    for (var i = 0; i < fp.w; i++) for (var j = 0; j < fp.d; j++) {
+      var hu = LOT.u0 + (buildHover.cu + i) * LOT.cell, hv = LOT.v0 + (buildHover.cv + j) * LOT.cell;
+      isoDiamond(hu + .002, hv + .002, hu + LOT.cell - .002, hv + LOT.cell - .002, ok ? "rgba(90,255,140,.35)" : "rgba(255,70,70,.35)");
+    }
+    var ctr = { x: LOT.u0 + (buildHover.cu + fp.w / 2) * LOT.cell, y: LOT.v0 + (buildHover.cv + fp.d / 2) * LOT.cell };
+    var sp = posOf(ctr);
+    ctx.globalAlpha = .65;
+    drawFurniture({ id: buildSel, r: buildRot, on: true }, sp.x, sp.y, (W / 900), performance.now());
+    ctx.globalAlpha = 1;
+  }
+}
+function buildClick(p) {
+  var cell = buildCellOf(p.x, p.y);
+  if (buildSel) {
+    var def = itemDef(buildSel); if (!def || !cell) return;
+    if (!buildCanPlace(cell.cu, cell.cv, def, buildRot)) { toast("Can't build there — the cell is taken or off the lot"); sfx("error"); return; }
+    if (S.coins < def.price) { toast("Not enough coins — that piece costs " + def.price + "c"); sfx("error"); return; }
+    S.coins -= def.price;
+    S.build[cell.cu + "," + cell.cv] = { id: buildSel, r: buildRot };
+    updateHud(); save(); sfx("pop");
+    toast("Built " + def.n + " (−" + def.price + "c) 🧱");
+    renderBuildBar();
+    return;
+  }
+  if (cell) {
+    var hit = buildEntryAt(p.x, p.y);
+    if (hit) {
+      var d2 = itemDef(hit.e.id);
+      delete S.build[hit.key];
+      if (d2) { S.coins += d2.price; toast("Removed " + d2.n + " — refunded " + d2.price + "c"); }
+      updateHud(); save(); sfx("click");
+    }
+  }
 }
 
 /* Bank counter (v1.8): collect the daily allowance in person */
@@ -2964,6 +3092,7 @@ function draw(t) {
     drawIsoRoom(t);
   }
 
+  if (buildMode && S.place === "neighborhood") drawBuildGrid();
   var k = W / 900;
   var list = [];
   (S.placed[S.place] || []).forEach(function (it) {
@@ -2971,6 +3100,16 @@ function draw(t) {
     var isp = posOf(it);
     list.push({ t: "item", d: isp.d - (idef && idef.kind === "rug" ? .6 : 0), sp: isp, it: it });
   });
+  if (S.place === "neighborhood" && S.build) {
+    for (var bkey in S.build) {
+      var be = S.build[bkey], bparts = bkey.split(","), bau = +bparts[0], bav = +bparts[1];
+      var bdef = itemDef(be.id); if (!bdef) continue;
+      var bfp = buildFootprint(bdef, be.r || 0);
+      var bctr = { x: LOT.u0 + (bau + bfp.w / 2) * LOT.cell, y: LOT.v0 + (bav + bfp.d / 2) * LOT.cell };
+      var bsp = posOf(bctr);
+      list.push({ t: "item", d: bsp.d - (BUILD_FLAT[bdef.kind] ? .6 : 0), sp: bsp, it: { id: be.id, r: be.r || 0, on: true } });
+    }
+  }
   if (ballRun && ballRun.phase !== "return") { /* v2.13: the loose ball, in the air or waiting to be fetched */
     var blp = ballRun.phase === "fly"
       ? (function () { var pr = clamp((now() - ballRun.t0) / 480, 0, 1); return { x: lerp(ballRun.fx, ballRun.x, pr), y: lerp(ballRun.fy, ballRun.y, pr), arc: Math.sin(pr * Math.PI) }; })()
@@ -3148,9 +3287,22 @@ function updateActors(dt) {
   } else if (ad > .012) {
     var aStep = Math.min(ad, .00055 * dt);
     var anx = ash.x + adx / ad * aStep, any = ash.y + ady / ad * aStep;
+    var aox = ash.x, aoy = ash.y;
     if (!isIso() || !blockedAt(anx, any)) { ash.x = anx; ash.y = any; }
     else if (!blockedAt(anx, ash.y)) ash.x = anx;
     else if (!blockedAt(ash.x, any)) ash.y = any;
+    var aProg = Math.sqrt((ash.x - aox) * (ash.x - aox) + (ash.y - aoy) * (ash.y - aoy));
+    if (isIso() && aProg < aStep * .35 && ad > .03) {
+      /* v2.17: fully stuck (e.g. a built wall between him and you) —
+         path around it with the same A* the player uses */
+      if (!ash.path || !ash.path.length) ash.path = findPath(ash.x, ash.y, aTx, aTy);
+      if (ash.path && ash.path.length) {
+        var wp = ash.path[0];
+        var wdx = wp.x - ash.x, wdy = wp.y - ash.y, wd = Math.sqrt(wdx * wdx + wdy * wdy);
+        if (wd < .015) ash.path.shift();
+        else { var ws = Math.min(wd, aStep); ash.x += wdx / wd * ws; ash.y += wdy / wd * ws; }
+      }
+    } else if (aProg >= aStep * .35) ash.path = null;
     ash.walk += dt * .02;
     ash.moving = true;
     var asdx = adx, asdy = ady;
@@ -3265,6 +3417,8 @@ stage.addEventListener("pointerdown", function (e) {
   var px = stagePixel(e);
   var k = W / 900;
 
+  if (buildMode) { buildClick(p); return; }
+
   if (editMode) {
     if (!Array.isArray(S.placed[S.place])) S.placed[S.place] = [];
     var placed0 = S.placed[S.place];
@@ -3343,6 +3497,11 @@ stage.addEventListener("pointerdown", function (e) {
 
 /* the held item follows the pointer while decorating; placed items drag */
 stage.addEventListener("pointermove", function (e) {
+  if (buildMode) {
+    var bp = stagePos(e);
+    buildHover = buildCellOf(bp.x, bp.y);
+    return;
+  }
   if (!editMode) return;
   if (editGhost) {
     var gp = stagePos(e);
@@ -3648,6 +3807,7 @@ function drive() {
 
 /* ---------------- NAV ---------------- */
 function goTo(place) {
+  if (buildMode && place !== "neighborhood") exitBuild();
   if (!PLACES[place]) return;
   closeArcade(); /* never leave a mini-game running behind you (v2.6) */
   if (editMode) exitDecorate();
@@ -3667,6 +3827,7 @@ function goTo(place) {
   seedHouse(place);
   makeNPCs(place);
   $("#locName").textContent = p.name;
+  var bb = $("#btnBuild"); if (bb) bb.hidden = place !== "neighborhood";
   $$("[data-go]").forEach(function (b) { b.classList.toggle("active", b.dataset.go === place); });
   var car = null;
   for (var i = 0; i < S.cars.length; i++) if (S.cars[i].id === S.activeCar) car = S.cars[i];
@@ -4312,11 +4473,22 @@ $("#btnDecorate").onclick = function () {
   if (editMode) { exitDecorate(); toast("Done decorating"); }
   else enterDecorate();
 };
+$("#btnBuild").onclick = function () {
+  if (buildMode) { exitBuild(); toast("Done building"); }
+  else enterBuild();
+};
+$("#buildDone").onclick = function () { exitBuild(); toast("Done building"); };
+$("#buildRotate").onclick = function () { buildRot = buildRot ? 0 : 1; sfx("click"); };
 $("#decorDone").onclick = function () { exitDecorate(); toast("Done decorating"); };
 $("#decorRotate").onclick = function () { rotateHeld(); };
 $("#decorStore").onclick = function () { storeHeld(); };
 $("#decorWalls").onclick = function () { openSheet("decorate"); };
 document.addEventListener("keydown", function (e) {
+  if (buildMode) {
+    if (e.key === "r" || e.key === "R") buildRot = buildRot ? 0 : 1;
+    else if (e.key === "Escape") exitBuild();
+    return;
+  }
   if (!editMode) return;
   var tag = (e.target && e.target.tagName) || "";
   if (tag === "INPUT" || tag === "TEXTAREA") return;
@@ -4422,6 +4594,7 @@ $("#startBtn").onclick = function () {
    CREDITS_MD is CREDITS.md embedded verbatim so the LPC sprite
    attributions are readable without leaving the game. */
 var VERSIONS = [
+  { v: "2.17.0", t: "Grid Building", n: "Your home lot in the Neighborhood is now a building plot. Hit Build and the lot lights up as an isometric grid: pick a piece — walls, doors, fences, gates, paths, lamps, signs and furniture too — and click a cell to build it for coins. Click a placed piece to remove it for a full refund. Pieces are solid, so you and Ash path around your walls and fences, and the whole layout saves with your town. The Build button lives in the Neighborhood, next to Decorate." },
   { v: "2.16.0", t: "Building Assets & Furniture", n: "A new Building tab in the Shop stocks real building pieces: wooden, brick and white wall segments, a door, a window wall, a roof piece, picket fence, a garden gate, stone path tiles, a lamp post and a wooden sign — all drawn as game assets in the same style as the furniture. The kitchen counter, bathtub, toilet and dresser join the furniture shelf too. And the pieces are out in the world, not just in the shop: My Home has a picket-fenced front yard with a gate on the path, stone tiles lead to the Park pond, wooden signs mark the Park and the Beach, and a fenced corner appeared at the Beach." },
   { v: "2.15.0", t: "The Whole Town, Isometric", n: "Every last corner of BugzVille now renders in the same isometric projection: Downtown, the Neighborhood, the Park and the Beach are iso diamonds with the storefronts and houses standing as little 3D boxes along the back, trees and lamps planted on the grid, the Park pond and the Beach sea laid into the ground itself. The Bank and the Garage come along too — the Bank keeps its clickable allowance counter, the Garage gains a workbench and a stack of tyres, and your car now parks properly in the iso town. WASD and click-to-move travel in true screen directions outdoors (the v2.8.1 fix, now everywhere), A* pathfinding routes you around buildings, houses, the pond and the sea, and fishing, driving, weather, day/night and photo mode all work on the new ground." },
   { v: "2.14.0", t: "The Quiet Town", n: "The AI townsfolk have moved out — Mia, Leo, Poppy and the whole cast are gone, and so are friendship hearts, gifts to NPCs, house parties and home visitors. The town is being prepped for real players on a future server. Shops are self-serve now: the Pet Shop counter and shelves open the sheet directly, and Café/Market shift orders arrive as tickets at the counter — click one to serve it. Ash stays, of course: he is your dog, and feeding, fetch, stick gifts and collars all work exactly as before. Mia's and Leo's houses stay too, as quiet empty houses with their furniture. Old saves load fine — the old friendship data is simply dropped." },

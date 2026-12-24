@@ -101,6 +101,7 @@
         <div class="loc-chip"><span class="dot"></span><span id="locName">Downtown</span></div>
         <div class="tools">
           <button class="tool" id="btnDecorate" title="Decorate this place"><svg viewBox="0 0 24 24"><path d="M4 20h4l11-11-4-4L4 16v4Z"/><path d="m14 6 4 4"/></svg>Decorate</button>
+          <button class="tool" id="btnBuild" title="Build on your home lot" hidden><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/></svg>Build</button>
           <button class="tool" id="btnPhoto" title="Photo mode"><svg viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3v12H4V7Z"/><circle cx="12" cy="13" r="3"/></svg></button>
           <button class="tool" id="btnZoom" title="Zoom"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M11 8.5v5M8.5 11h5"/></svg></button>
         </div>
@@ -115,6 +116,14 @@
           <button class="chip decor-done" id="decorDone">✓ Done</button>
         </div>
         <div class="decor-hint">Pick an item, click the room to drop it · drag placed items to move them · drag an item here to store it · R rotates</div>
+      </div>
+      <div class="decor-bar" id="buildBar" hidden>
+        <div class="decor-items" id="buildItems"></div>
+        <div class="decor-actions">
+          <button class="chip" id="buildRotate" title="Rotate the selected piece (R)">🔄 Rotate</button>
+          <button class="chip decor-done" id="buildDone">✓ Done</button>
+        </div>
+        <div class="decor-hint">Pick a piece, click a grid cell to build it · click a placed piece to remove it (full refund) · R rotates</div>
       </div>
       <div class="photo-bar" id="photoBar" hidden>
         <button class="arc-btn" id="photoSnap">📸 Capture</button>
